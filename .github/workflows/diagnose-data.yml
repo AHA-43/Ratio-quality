@@ -1,0 +1,33 @@
+name: Diagnose cloud data
+# Manual, read-only: counts what is stored in the cloud (visits, imported past reports, photos, accounts by role).
+# Prints no e-mail addresses or names.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Count what is in the cloud
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -uo pipefail
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          TOKEN=$(gcloud auth print-access-token)
+          FS="https://firestore.googleapis.com/v1/projects/ratio-quality/databases/(default)/documents"
+          Q() { curl -s -X POST "$FS:runQuery" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$1"; }
+          echo "== visits in the cloud =="
+          Q '{"structuredQuery":{"from":[{"collectionId":"inspections"}],"select":{"fields":[{"fieldPath":"branchName"},{"fieldPath":"date"},{"fieldPath":"status"},{"fieldPath":"workflow"},{"fieldPath":"imported"},{"fieldPath":"facade"}]}}}' > /tmp/insp.json
+          jq -r '[.[] | select(.document) | .document.fields] | "total: \(length) · imported past reports: \([.[] | select(.imported)] | length) · app visits: \([.[] | select(.imported | not)] | length)"' /tmp/insp.json
+          echo "-- imported past reports (date | branch | class) --"
+          jq -r '[.[] | select(.document) | .document.fields | select(.imported)] | sort_by(.date.stringValue) | .[] | "\(.date.stringValue[0:10]) | \(.branchName.stringValue) | \(.imported.mapValue.fields.classification.stringValue // "-")"' /tmp/insp.json
+          echo "-- app visits by workflow --"
+          jq -r '[.[] | select(.document) | .document.fields | select(.imported | not)] | group_by(.workflow.stringValue // .status.stringValue) | map("\(.[0].workflow.stringValue // .[0].status.stringValue): \(length)") | .[]' /tmp/insp.json
+          echo "== photos stored =="
+          Q '{"structuredQuery":{"from":[{"collectionId":"photos"}],"select":{"fields":[{"fieldPath":"uid"}]}}}' | jq '[.[] | select(.document)] | length'
+          echo "== accounts by role (profiles) =="
+          Q '{"structuredQuery":{"from":[{"collectionId":"users"}],"select":{"fields":[{"fieldPath":"role"},{"fieldPath":"active"},{"fieldPath":"canApprove"}]}}}' | jq -r '[.[] | select(.document) | .document.fields] | group_by(.role.stringValue) | map("\(.[0].role.stringValue): \(length) (active \([.[] | select(.active.booleanValue == true)] | length), can approve \([.[] | select(.canApprove.booleanValue == true)] | length))") | .[]'
+          rm -f "$RUNNER_TEMP/sa.json"
