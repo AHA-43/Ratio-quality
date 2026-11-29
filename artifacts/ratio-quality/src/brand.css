@@ -1252,3 +1252,5 @@ button.sync-chip:active:not(:disabled) { transform: scale(.95); } button.sync-ch
 .tab-in { animation: item-in .32s var(--ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .tab-in, .ptr, .ptr-dot { animation: none; transition: none; } .sync-chip.busy .sc-ico { animation: none; } }
 .login-link { border: 0; background: transparent; color: var(--navy-3); font: inherit; font-weight: 700; font-size: 13.5px; padding: 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; transition: opacity .2s, transform .18s var(--ease-spring); } .login-link:active { transform: scale(.96); opacity: .7; }
+.li-up { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: #fff6e3; display: grid; gap: 6px; } .li-up.ok { background: #e3f4ea; } .li-up b { font-size: 14px; color: var(--navy); } .li-up small { color: #6b6b99; line-height: 1.6; }
+.li-up-bar { height: 8px; border-radius: 99px; background: #0001; overflow: hidden; } .li-up-bar i { display: block; height: 100%; border-radius: inherit; background: #1f7a4d; margin-inline-start: auto; transition: width .5s var(--ease-out); }

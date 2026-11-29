@@ -200,6 +200,7 @@ await step('quality lead imports a past report file; it lands in the cloud as an
   const file = '/tmp/rq-legacy-e2e.json'; writeFileSync(file, JSON.stringify({ format: 'ratio-legacy-reports', version: 1, reports: [rep] }));
   await B.p.goto(APP + '/settings'); await B.p.getByTestId('input-legacy-file').setInputFiles(file);
   await B.p.getByTestId('button-legacy-import').click(); await B.p.waitForSelector('.legacy-import .form-ok', { timeout: 20000 });
+  await B.p.waitForSelector('[data-testid=import-upload].ok', { timeout: 40000 }); // the card itself confirms the upload reached the cloud
   let d; for (let k = 0; k < 30 && !(d?.fields?.answers); k++) { await B.p.waitForTimeout(1000); d = await fsGet('inspections/imp-e2e-1'); }
   assert.equal(val(d.fields.workflow), 'approved'); assert.ok(d.fields.imported, 'imported block stored');
   await B.p.goto(APP + '/reports/imp-e2e-1'); await B.p.waitForSelector('.legacy-banner'); assert.match(await B.p.locator('.legacy-banner').innerText(), /جيد/);

@@ -249,6 +249,13 @@ async function fetchMissingMedia(i: Inspection) {
   const missing = todo.filter(a => !have.has(a.id));
   for (let k = 0; k < missing.length; k += 6) await Promise.all(missing.slice(k, k + 6).map(async a => { const d = await resolvePhoto(a.storagePath!).catch(() => ''); if (d) await mediaTable().put({ id: a.id, data: d }); }));
 }
+/** Background photo download, one visit at a time. Imported past reports are skipped: they load when opened. */
+const prefetchQueue: Inspection[] = []; let prefetching = false;
+function queuePrefetch(i: Inspection) {
+  if (i.imported) return;
+  prefetchQueue.push(i); if (prefetching) return; prefetching = true;
+  (async () => { try { while (prefetchQueue.length) await fetchMissingMedia(prefetchQueue.shift()!).catch(() => {}); } finally { prefetching = false; } })();
+}
 const SYNC_STORES = ['branches', 'inspections', 'actions', 'equipment', 'baristas', 'baristaEvals'] as const;
 type Rec = { id: string; updatedAt?: string };
 /** Brings cloud records that are new or newer into the device store. Returns how many were written. */
@@ -276,11 +283,13 @@ async function applyCloudNow(store: StoreName, cloud: Rec[]): Promise<number> {
     // a cloud copy with a timestamp beats a local copy without one (older actions had none)
     if (!l || (c.updatedAt && (!l.updatedAt || c.updatedAt > l.updatedAt))) {
       const copy = JSON.parse(JSON.stringify(c)) as Rec;
-      if (store === 'inspections') { if (l) keepLocalMedia(l as unknown as Inspection, copy as unknown as Inspection); await fetchMissingMedia(copy as unknown as Inspection).catch(() => {}); }
+      if (store === 'inspections' && l) keepLocalMedia(l as unknown as Inspection, copy as unknown as Inspection);
       delete (copy as { _writer?: string })._writer;
       markSynced(c.id, c.updatedAt);
       await localRepository.put(store, copy as never);
       wrote++;
+      // The record shows up at once; its photos are fetched afterwards in the background (and on demand when opened).
+      if (store === 'inspections') queuePrefetch(copy as unknown as Inspection);
     } else if (c.updatedAt && l.updatedAt === c.updatedAt) markSynced(c.id, c.updatedAt);
   }
   return wrote;
