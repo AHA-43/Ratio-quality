@@ -1,0 +1,43 @@
+name: Diagnose account creation
+# Manual run: repeats the in-app "add user" sequence against production with a throw-away account
+# (sign up -> write own profile) and prints the sign-in settings that can block it. Cleans up after itself.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reproduce the add-user flow
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -uo pipefail
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          TOKEN=$(gcloud auth print-access-token)
+          KEY=$(grep -m1 '^VITE_FIREBASE_API_KEY=' artifacts/ratio-quality/.env.production | cut -d= -f2)
+          IT="https://identitytoolkit.googleapis.com"; FS="https://firestore.googleapis.com/v1/projects/ratio-quality/databases/(default)/documents"
+          echo "== sign-in settings that can block sign-up =="
+          curl -s "$IT/admin/v2/projects/ratio-quality/config" -H "Authorization: Bearer $TOKEN" -H "X-Goog-User-Project: ratio-quality" \
+            | jq -c '{emailSignIn: .signIn.email, disabledUserSignup: .client.permissions.disabledUserSignup, passwordPolicy: .passwordPolicyConfig, emailPrivacy: .emailPrivacyConfig, recaptcha: .recaptchaConfig, blockingFunctions: .blockingFunctions, authorizedDomains: .authorizedDomains, error: .error.message}'
+          PW=$(python3 -c "import secrets;a='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';c=''.join(secrets.choice(a) for _ in range(12));print(c[:4]+'-'+c[4:8]+'-'+c[8:])")
+          EMAIL="ci-create-${GITHUB_RUN_ID}@example.com"
+          echo "== step 1: sign up with a generated password (length ${#PW}) =="
+          R1=$(curl -s -X POST "$IT/v1/accounts:signUp?key=$KEY" -H "Content-Type: application/json" -d "$(jq -n --arg e "$EMAIL" --arg p "$PW" '{email:$e,password:$p,returnSecureToken:true}')")
+          echo "$R1" | jq -c '{signedUp: (.idToken != null), error: .error.message, errors: [.error.errors[]?.reason]}'
+          UID_=$(echo "$R1" | jq -r '.localId // empty'); IDT=$(echo "$R1" | jq -r '.idToken // empty')
+          if [ -n "$IDT" ]; then
+            echo "== step 2: the new user writes their own profile (as the app does) =="
+            BODY=$(jq -n --arg e "$EMAIL" '{fields:{email:{stringValue:$e},name:{stringValue:"اختبار"},role:{stringValue:"inspector"},canApprove:{booleanValue:false},active:{booleanValue:true},createdAt:{stringValue:"2026-01-01T00:00:00Z"}}}')
+            curl -s -o /tmp/r2.json -w "http %{http_code}\n" -X PATCH "$FS/users/$UID_" -H "Authorization: Bearer $IDT" -H "Content-Type: application/json" -d "$BODY"
+            jq -c '{error: .error.message, status: .error.status}' /tmp/r2.json
+            curl -s -X DELETE "$FS/users/$UID_" -H "Authorization: Bearer $TOKEN" >/dev/null
+            curl -s -X POST "$IT/v1/projects/ratio-quality/accounts:delete" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg l "$UID_" '{localId:$l}')" >/dev/null
+            echo "temporary account removed"
+          fi
+          echo "== published Firestore rules (first lines of users + branch manager helper) =="
+          RS=$(curl -s "https://firebaserules.googleapis.com/v1/projects/ratio-quality/releases/cloud.firestore" -H "Authorization: Bearer $TOKEN" | jq -r '.rulesetName')
+          curl -s "https://firebaserules.googleapis.com/v1/$RS" -H "Authorization: Bearer $TOKEN" | jq -r '.source.files[0].content' | grep -n "match /users" -A8 | head -14
+          rm -f "$RUNNER_TEMP/sa.json"
