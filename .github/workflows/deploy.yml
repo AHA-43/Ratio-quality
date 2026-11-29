@@ -109,30 +109,6 @@ jobs:
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "X-Goog-User-Project: ratio-quality" -d "$BODY" \
             | jq -c '{passwordPolicy: .passwordPolicyConfig.passwordPolicyEnforcementState, minLength: .passwordPolicyConfig.passwordPolicyVersions[0].customStrengthOptions.minPasswordLength, emailPrivacy: .emailPrivacyConfig.enableImprovedEmailPrivacy, error: .error.message}'
           rm -f "$RUNNER_TEMP/sa.json"
-      - name: Apply roles from config/roles.json (and report how many visits each of those users has in the cloud)
-        continue-on-error: true
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          set -uo pipefail
-          [ -f config/roles.json ] || exit 0
-          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
-          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
-          TOKEN=$(gcloud auth print-access-token)
-          IT="https://identitytoolkit.googleapis.com/v1"; FS="https://firestore.googleapis.com/v1/projects/ratio-quality/databases/(default)/documents"
-          jq -c '.[]' config/roles.json | while read -r U; do
-            EMAIL=$(jq -r .email <<<"$U"); ROLE=$(jq -r .role <<<"$U"); CA=$(jq -r '.canApprove // false' <<<"$U")
-            LID=$(curl -s -X POST "$IT/projects/ratio-quality/accounts:lookup" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg e "$EMAIL" '{email:[$e]}')" | jq -r '.users[0].localId // empty')
-            [ -n "$LID" ] || { echo "no account for user #$(echo -n "$EMAIL" | sha1sum | cut -c1-6)"; continue; }
-            BODY=$(jq -n --arg r "$ROLE" --argjson c "$CA" '{fields:{role:{stringValue:$r},canApprove:{booleanValue:$c},active:{booleanValue:true}}}')
-            curl -s -X PATCH "$FS/users/$LID?updateMask.fieldPaths=role&updateMask.fieldPaths=canApprove&updateMask.fieldPaths=active" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$BODY" | jq -r '"role set: " + .fields.role.stringValue + " canApprove=" + (.fields.canApprove.booleanValue|tostring)'
-            Q=$(jq -n --arg u "$LID" '{structuredQuery:{from:[{collectionId:"inspections"}],where:{fieldFilter:{field:{fieldPath:"inspectorUid"},op:"EQUAL",value:{stringValue:$u}}},select:{fields:[{fieldPath:"status"},{fieldPath:"workflow"}]}}}')
-            curl -s -X POST "$FS:runQuery" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$Q" \
-              | jq -r '[.[] | select(.document) | ((.document.fields.status.stringValue // "?") + "/" + (.document.fields.workflow.stringValue // "-"))] | group_by(.) | map("\(.[0]): \(length)") | "visits in cloud for this user: " + (if length == 0 then "none" else join(", ") end)'
-          done
-          TOTAL=$(curl -s -X POST "$FS:runQuery" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"structuredQuery":{"from":[{"collectionId":"inspections"}],"select":{"fields":[{"fieldPath":"status"}]}}}' | jq '[.[] | select(.document)] | length')
-          echo "visits in cloud (all users): $TOTAL"
-          rm -f "$RUNNER_TEMP/sa.json"
       - name: Provision accounts with a preset password (config/provision.json holds only salted PBKDF2 hashes)
         continue-on-error: true
         env:
@@ -164,13 +140,39 @@ jobs:
             EMAIL=$(jq -r .email <<<"$U")
             LOOK=$(curl -s -X POST "$IT/projects/ratio-quality/accounts:lookup" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg e "$EMAIL" '{email:[$e]}')")
             LID=$(jq -r '.users[0].localId // empty' <<<"$LOOK"); LAST=$(jq -r '.users[0].lastLoginAt // empty' <<<"$LOOK")
-            if [ -n "$LID" ] && [ -n "$LAST" ]; then echo "keep $EMAIL (has already signed in, password untouched)"; continue; fi
+            if [ -n "$LID" ] && [ -n "$LAST" ]; then echo "keep user #$(echo -n "$EMAIL" | sha1sum | cut -c1-6) (has already signed in, password untouched)"; continue; fi
             [ -n "$LID" ] || LID="u$(openssl rand -hex 14)"
             R=$(curl -s -X POST "$IT/projects/ratio-quality/accounts:batchCreate" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-              -d "$(jq -n --arg l "$LID" --arg e "$EMAIL" --argjson u "$U" '{allowOverwrite:true,hashAlgorithm:"PBKDF2_SHA256",rounds:120000,users:[{localId:$l,email:$e,emailVerified:true,passwordHash:$u.hash,salt:$u.salt}]}')")
-            echo "provision $EMAIL: $(echo "$R" | jq -c '.error // "ok"')"
+              -d "$(jq -n --arg l "$LID" --arg e "$EMAIL" --argjson u "$U" '{allowOverwrite:true,hashAlgorithm:"PBKDF2_SHA256",rounds:120000,users:[({localId:$l,email:$e,emailVerified:true,passwordHash:$u.hash,salt:$u.salt} + (if ($u.name // "") != "" then {displayName:$u.name} else {} end))]}')")
+            echo "provision user #$(echo -n "$EMAIL" | sha1sum | cut -c1-6): $(echo "$R" | jq -c '.error // "ok"')"
             # verify without knowing the password is impossible here: the self-test above proves the method
           done
+          rm -f "$RUNNER_TEMP/sa.json"
+      - name: Apply roles from config/roles.json (runs after provisioning so a new account gets its profile before its first sign-in)
+        continue-on-error: true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -uo pipefail
+          [ -f config/roles.json ] || exit 0
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          TOKEN=$(gcloud auth print-access-token)
+          IT="https://identitytoolkit.googleapis.com/v1"; FS="https://firestore.googleapis.com/v1/projects/ratio-quality/databases/(default)/documents"
+          jq -c '.[]' config/roles.json | while read -r U; do
+            EMAIL=$(jq -r .email <<<"$U"); ROLE=$(jq -r .role <<<"$U"); CA=$(jq -r '.canApprove // false' <<<"$U")
+            LID=$(curl -s -X POST "$IT/projects/ratio-quality/accounts:lookup" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg e "$EMAIL" '{email:[$e]}')" | jq -r '.users[0].localId // empty')
+            [ -n "$LID" ] || { echo "no account for user #$(echo -n "$EMAIL" | sha1sum | cut -c1-6)"; continue; }
+            NAME=$(jq -r '.name // empty' <<<"$U")
+            BODY=$(jq -n --arg r "$ROLE" --argjson c "$CA" --arg e "$EMAIL" --arg n "$NAME" '{fields:({role:{stringValue:$r},canApprove:{booleanValue:$c},active:{booleanValue:true},email:{stringValue:$e}} + (if $n != "" then {name:{stringValue:$n}} else {} end))}')
+            MASK="updateMask.fieldPaths=role&updateMask.fieldPaths=canApprove&updateMask.fieldPaths=active&updateMask.fieldPaths=email"; [ -n "$NAME" ] && MASK="$MASK&updateMask.fieldPaths=name"
+            curl -s -X PATCH "$FS/users/$LID?$MASK" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$BODY" | jq -r '"role set: " + .fields.role.stringValue + " canApprove=" + (.fields.canApprove.booleanValue|tostring)'
+            Q=$(jq -n --arg u "$LID" '{structuredQuery:{from:[{collectionId:"inspections"}],where:{fieldFilter:{field:{fieldPath:"inspectorUid"},op:"EQUAL",value:{stringValue:$u}}},select:{fields:[{fieldPath:"status"},{fieldPath:"workflow"}]}}}')
+            curl -s -X POST "$FS:runQuery" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$Q" \
+              | jq -r '[.[] | select(.document) | ((.document.fields.status.stringValue // "?") + "/" + (.document.fields.workflow.stringValue // "-"))] | group_by(.) | map("\(.[0]): \(length)") | "visits in cloud for this user: " + (if length == 0 then "none" else join(", ") end)'
+          done
+          TOTAL=$(curl -s -X POST "$FS:runQuery" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"structuredQuery":{"from":[{"collectionId":"inspections"}],"select":{"fields":[{"fieldPath":"status"}]}}}' | jq '[.[] | select(.document)] | length')
+          echo "visits in cloud (all users): $TOTAL"
           rm -f "$RUNNER_TEMP/sa.json"
       - name: Ensure project owner (earliest account) is admin
         continue-on-error: true
