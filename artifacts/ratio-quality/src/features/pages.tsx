@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ago, listHealth, type Health } from './device-health';
+import { logError } from '../errorlog';
 import { Link, useLocation, useRoute } from 'wouter';
 import type { ActionItem, Barista, BaristaEval, Branch, Equipment, Inspection, Question } from '../data';
 import { list, newId, put, QUESTIONS } from '../data';
@@ -293,7 +294,7 @@ export function UsersPage() {
     if (!isValidEmail(nu.email.trim())) { setAddErr('اكتب بريداً إلكترونياً صحيحاً.'); return; }
     setBusy(true); const password = generatePassword();
     try { await adminCreateUser({ ...nu, password }); setCreated({ name: nu.name.trim(), email: nu.email.trim().toLowerCase(), password, role: nu.role }); setNu({ name: '', email: '', role: 'inspector', canApprove: false, branchIds: [] }); setAdding(false); load(); }
-    catch (er) { const c = (er as { code?: string }).code ?? ''; setAddErr(c.includes('email-already-in-use') ? 'هذا البريد مسجّل مسبقاً. ابحث عنه في القائمة أدناه.' : c.includes('invalid-email') ? 'البريد غير صحيح.' : c.includes('network') ? 'لا يوجد اتصال بالإنترنت.' : 'تعذّر إنشاء الحساب. حاول مرة أخرى.'); }
+    catch (er) { const c = (er as { code?: string }).code ?? ''; logError('add-user', er); setAddErr(c.includes('email-already-in-use') ? 'هذا البريد مسجّل مسبقاً. ابحث عنه في القائمة أدناه.' : c.includes('invalid-email') ? 'البريد غير صحيح.' : c.includes('network') ? 'لا يوجد اتصال بالإنترنت.' : c.includes('admin-restricted-operation') ? 'المشروع يمنع إنشاء الحسابات من داخل التطبيق (حماية من التسجيل الذاتي، وهي مقصودة). أضف المستخدم من لوحة Firebase: Authentication ← Users ← Add user، ثم يدخل بحسابه وتحدد دوره من هذه الصفحة.' : `تعذّر إنشاء الحساب (${c || 'سبب غير معروف'}). حاول مرة أخرى.`); }
     setBusy(false);
   };
   const shareText = created ? `مرحباً ${created.name}،\nتم إنشاء حسابك في ريشيو للجودة (${ROLE_LABEL[created.role]}).\nالرابط: ${window.location.origin}\nالبريد: ${created.email}\nكلمة المرور: ${created.password}\nيمكنك تغيير كلمة المرور بعد الدخول من الإعدادات.` : '';
