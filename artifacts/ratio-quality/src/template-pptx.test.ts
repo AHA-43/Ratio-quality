@@ -24,7 +24,7 @@ test('template deck: cover, summary, 2 dividers, 2 findings (with photo), action
   const s2 = await zip.file('ppt/slides/slide2.xml')!.async('string');
   assert.ok(s2.includes('غير مقبول'));
   const f = await zip.file('ppt/slides/slide4.xml')!.async('string');
-  assert.ok(f.includes('عصا التبخير غير نظيفة') && f.includes('r:embed="rIdEv"'));
+  assert.ok(f.includes('عصا التبخير غير نظيفة') && f.includes('r:embed="rIdEv1"'));
   assert.ok(zip.file('ppt/media/evidence-1.jpeg'));
   const pres = await zip.file('ppt/presentation.xml')!.async('string');
   assert.equal((pres.match(/<p:sldId /g) ?? []).length, 7);

@@ -2,7 +2,7 @@
 import type { ActionItem, Inspection, Question } from '../data.ts';
 import { calculateScore } from '../scoring.ts';
 import { explainScore } from './text.ts';
-import { bar, C, card, chip, chipRow, CLS, contentSlide, eyebrow, FONT, footer, H, mark, scoreColor, scoreRing, SEV, short, T, W, type Pptx, type Slide } from './deck-kit.ts';
+import { addPhoto, bar, C, card, chip, chipRow, CLS, contentSlide, eyebrow, FONT, footer, H, mark, scoreColor, scoreRing, SEV, short, T, textHeight, W, type Pptx, type Slide } from './deck-kit.ts';
 
 type Assets = { logoWhite?: string | null; logoNavy?: string | null; image?: (src: string) => Promise<string | null> };
 const failedAt = (i: Inspection, q: Question) => { const a = i.answers[q.id]; return Boolean(a && (a.value === 'fail' || a.initialValue === 'fail')); };
@@ -33,7 +33,7 @@ export async function buildVisitDeck(i: Inspection, actions: ActionItem[], asset
   const facade = i.facade?.data ? await img(i.facade.data).catch(() => null) : null;
   const tx = facade ? 5.75 : 3.6, tw = 9.4 - tx; // text column (right side)
   if (facade) {
-    cv.addImage({ data: facade, x: 0, y: 0, w: 5.35, h: H, sizing: { type: 'cover', w: 5.35, h: H } });
+    addPhoto(cv, facade, 0, 0, 5.35, H);
     cv.addShape(p.ShapeType.rect, { x: 0, y: H - 0.62, w: 5.35, h: 0.62, fill: { color: C.navy, transparency: 22 }, line: { color: C.navy, width: 0 } });
     T(cv, `واجهة الفرع${i.branchCode ? `  ·  ${i.branchCode}` : ''}`, { x: 0.3, y: H - 0.5, w: 4.75, h: 0.38, fontSize: 11, bold: true, color: C.white, valign: 'middle' });
     cv.addShape(p.ShapeType.rect, { x: 5.35, y: 0, w: 0.06, h: H, fill: { color: C.corn }, line: { color: C.corn, width: 0 } });
@@ -99,34 +99,53 @@ export async function buildVisitDeck(i: Inspection, actions: ActionItem[], asset
     }
   }
 
-  /* 5 ─ one slide per finding */
+  /* 5 ─ one slide per finding. Text sizes are computed (PowerPoint/Keynote do not shrink text on open) and the
+   *     cards share the height according to how much each text needs; long texts get a wider text panel. */
   let n = 0;
   for (const q of findings) {
     n++; const a = i.answers[q.id]; const sev = SEV[q.severity];
     const f: Slide = p.addSlide(); f.background = { color: C.bg };
     f.addShape(p.ShapeType.rect, { x: 0, y: 0, w: W, h: 0.09, fill: { color: sev.color }, line: { color: sev.color, width: 0 } });
-    // photo panel (left)
-    const pics = (a?.attachments ?? []).filter(x => !x.type.startsWith('video/')).slice(0, 2);
+    const obs = a?.observation || '—', rec = a?.recommendation || 'معالجة الملاحظة والتحقق منها في الزيارة القادمة.';
+    const long = obs.length + rec.length > 330;
+    const pw = long ? 3.3 : 4.3, tx = 0.5 + pw + 0.3, tw = 9.4 - tx; // photo panel width, text panel x / width
+    // photo panel (left): up to four photos, cropped to their cells
+    const pics = (a?.attachments ?? []).filter(x => !x.type.startsWith('video/')).slice(0, 4);
     const data: string[] = []; for (const pic of pics) { const d = await img(pic.data); if (d) data.push(d); }
+    const PH = 4.35, G = 0.1, cell = (k: number, m: number) => {  // frame of photo k of m inside the panel
+      if (m === 1) return { x: 0, y: 0, w: pw, h: PH };
+      if (m === 2) return { x: 0, y: k * (PH + G) / 2, w: pw, h: (PH - G) / 2 };
+      if (m === 3) return k === 0 ? { x: 0, y: 0, w: pw, h: (PH - G) / 2 } : { x: (k - 1) * (pw + G) / 2, y: (PH + G) / 2, w: (pw - G) / 2, h: (PH - G) / 2 };
+      return { x: (k % 2) * (pw + G) / 2, y: Math.floor(k / 2) * (PH + G) / 2, w: (pw - G) / 2, h: (PH - G) / 2 };
+    };
     if (data.length) {
-      const ph = data.length === 1 ? 4.35 : 2.12;
-      data.forEach((d, k) => { const y = 0.6 + k * (ph + 0.11); card(p, f, 0.5, y, 4.3, ph, C.white); f.addImage({ data: d, x: 0.56, y: y + 0.06, w: 4.18, h: ph - 0.12, sizing: { type: 'cover', w: 4.18, h: ph - 0.12 } }); });
-      const cap = pics[0]?.caption; if (cap) T(f, cap, { x: 0.5, y: 5.0, w: 4.3, h: 0.2, fontSize: 8.5, color: C.muted, align: 'center' });
-    } else { card(p, f, 0.5, 0.6, 4.3, 4.35, C.white); mark(p, f, 1.9, 1.75, 1.5, C.milk, 0); T(f, 'لا توجد صورة مرفقة', { x: 0.5, y: 3.55, w: 4.3, h: 0.3, fontSize: 11, color: C.muted, align: 'center' }); }
-    // text panel (right)
+      card(p, f, 0.5, 0.6, pw, PH, C.white);
+      data.forEach((d, k) => { const c = cell(k, data.length); addPhoto(f, d, 0.5 + c.x + 0.05, 0.6 + c.y + 0.05, c.w - 0.1, c.h - 0.1); });
+      const cap = pics[0]?.caption; if (cap) T(f, cap, { x: 0.5, y: 5.0, w: pw, h: 0.2, fontSize: 8.5, color: C.muted, align: 'center' });
+    } else { card(p, f, 0.5, 0.6, pw, PH, C.white); mark(p, f, 0.5 + pw / 2 - 0.75, 1.75, 1.5, C.milk, 0); T(f, 'لا توجد صورة مرفقة', { x: 0.5, y: 3.55, w: pw, h: 0.3, fontSize: 11, color: C.muted, align: 'center' }); }
+    // header (right)
     f.addShape(p.ShapeType.ellipse, { x: 8.75, y: 0.55, w: 0.65, h: 0.65, fill: { color: sev.color }, line: { color: sev.color, width: 0 } });
     T(f, String(q.legacy ? q.id - 1000 : q.id), { x: 8.75, y: 0.55, w: 0.65, h: 0.65, fontSize: 15, bold: true, color: C.white, align: 'center', valign: 'middle' });
-    eyebrow(f, `الملاحظة ${n} من ${findings.length}  ·  ${q.section}`, 5.1, 0.63, 3.55, C.muted);
-    T(f, q.title, { x: 5.1, y: 0.9, w: 3.55, h: 0.9, fontSize: q.title.length > 45 ? 15 : 18, bold: true, color: C.navy, fit: 'shrink' });
+    eyebrow(f, `الملاحظة ${n} من ${findings.length}  ·  ${q.section}`, tx, 0.63, tw - 0.95, C.muted);
+    const titleH = textHeight(q.title, tw - 0.95, 18) <= 0.5 ? 0.55 : 0.9;
+    T(f, q.title, { x: tx, y: 0.9, w: tw - 0.95, h: titleH, fontSize: 18, bold: true, color: C.navy, fit: 'shrink' });
     const chips: [string, string, string][] = [[sev.ar, sev.color, sev.soft], [sev.due, C.navy, 'ECE9F7']];
     if (a?.recurring) chips.push(['متكرر', C.red, C.redSoft]);
     if (a?.correctedDuringVisit || (a?.initialValue === 'fail' && a?.value === 'pass')) chips.push(['صُحح أثناء الزيارة', C.green, C.greenSoft]);
     if (a?.actual !== undefined) chips.push([`القراءة ${a.actual} ${q.measurement?.unit ?? ''}`.trim(), C.cornInk, C.cornSoft]);
-    const top = chipRow(p, f, 9.4, 1.88, 5.1, chips) + 0.17; const room = 4.95 - top; const h1 = room * 0.5 - 0.06;
-    card(p, f, 5.1, top, 4.3, h1); eyebrow(f, 'ما لاحظناه', 5.3, top + 0.12, 3.9, C.camel);
-    T(f, a?.observation || '—', { x: 5.3, y: top + 0.4, w: 3.9, h: h1 - 0.48, fontSize: 11.5, color: C.ink, fit: 'shrink', lineSpacingMultiple: 1.1 });
-    const y2 = top + h1 + 0.12; card(p, f, 5.1, y2, 4.3, 4.95 - y2, C.cornSoft, { shadow: false }); eyebrow(f, 'التوصية', 5.3, y2 + 0.12, 3.9, C.cornInk);
-    T(f, a?.recommendation || 'معالجة الملاحظة والتحقق منها في الزيارة القادمة.', { x: 5.3, y: y2 + 0.4, w: 3.9, h: 4.95 - y2 - 0.48, fontSize: 11.5, color: C.navy, fit: 'shrink', lineSpacingMultiple: 1.1 });
+    const top = chipRow(p, f, 9.4, 0.9 + titleH + 0.08, tx, chips) + 0.12;
+    // two cards share the remaining height by need (label 0.4 + padding 0.1 around each text)
+    const bottom = 4.95, gap = 0.12, innerW = tw - 0.4, avail = bottom - top - gap - 1.0; // 1.0 = both cards' label/padding
+    let pt = 13; while (pt > 9 && textHeight(obs, innerW, pt, 1.1) + textHeight(rec, innerW, pt, 1.1) > avail) pt -= 0.5;
+    let ho = textHeight(obs, innerW, pt, 1.1), hr = textHeight(rec, innerW, pt, 1.1);
+    if (ho + hr > avail) { const k = avail / (ho + hr); ho *= k; hr *= k; } // still too long at the smallest size: share what is there
+    else { const extra = avail - ho - hr; ho += extra * 0.55; hr += extra * 0.45; }
+    const c1 = ho + 0.5, c2 = hr + 0.5, y2 = top + c1 + gap;
+    card(p, f, tx, top, tw, c1); eyebrow(f, 'ما لاحظناه', tx + 0.2, top + 0.1, tw - 0.4, C.camel);
+    T(f, obs, { x: tx + 0.2, y: top + 0.4, w: innerW, h: ho, fontSize: pt, color: C.ink, fit: 'shrink', lineSpacingMultiple: 1.1 });
+    card(p, f, tx, y2, tw, c2, C.cornSoft, { shadow: false }); eyebrow(f, 'التوصية', tx + 0.2, y2 + 0.1, tw - 0.4, C.cornInk);
+    T(f, rec, { x: tx + 0.2, y: y2 + 0.4, w: innerW, h: hr, fontSize: pt, color: C.navy, fit: 'shrink', lineSpacingMultiple: 1.1 });
+    f.addNotes(`${q.title}\n\nما لاحظناه: ${a?.observation || '—'}\n\nالتوصية: ${a?.recommendation || '—'}`); // full text, in case a card had to be shortened
     footer(p, f, foot);
   }
 
@@ -168,7 +187,7 @@ export async function buildVisitDeck(i: Inspection, actions: ActionItem[], asset
   const sigs = [['المفتش', i.signatures?.inspector?.name ?? i.inspector, i.signatures?.inspector?.image, i.signatures?.inspector?.at, ''], ['مسؤول الفرع', i.signatures?.branch?.name ?? '—', i.signatures?.branch?.image, i.signatures?.branch?.at, i.signatures?.branch?.declinedReason ?? '']] as const;
   sigs.forEach(([role, name, image, at, declined], k) => { const x = k === 0 ? 5.05 : 0.6; card(p, sg, x, 1.4, 4.35, 2.45);
     eyebrow(sg, role, x + 0.2, 1.55, 3.95, C.muted);
-    if (image) sg.addImage({ data: image, x: x + 0.6, y: 1.9, w: 3.15, h: 1.1, sizing: { type: 'contain', w: 3.15, h: 1.1 } });
+    if (image) addPhoto(sg, image, x + 0.6, 1.9, 3.15, 1.1, 'contain');
     else T(sg, declined ? `تعذّر التوقيع: ${declined}` : 'بدون توقيع', { x: x + 0.2, y: 2.2, w: 3.95, h: 0.5, fontSize: 11, color: declined ? C.red : C.faint, align: 'center' });
     sg.addShape(p.ShapeType.line, { x: x + 0.4, y: 3.1, w: 3.55, h: 0, line: { color: C.line, width: 0.75 } });
     T(sg, name || '—', { x: x + 0.2, y: 3.2, w: 3.95, h: 0.3, fontSize: 13, bold: true, color: C.navy, align: 'center' });

@@ -2,7 +2,7 @@
 import type { ActionItem, Branch, Inspection } from '../data.ts';
 import { executiveSummary, focusInsights, monthRange } from './insights.ts';
 import { DEFAULT_TARGET, standings } from './targets.ts';
-import { bar, C, card, chip, chipRow, CLS, contentSlide, eyebrow, FONT, footer, H, mark, scoreColor, scoreRing, SEV as SEV_K, short, T, type Pptx } from './deck-kit.ts';
+import { addPhoto, bar, C, card, chip, chipRow, CLS, contentSlide, eyebrow, FONT, footer, H, mark, scoreColor, scoreRing, SEV as SEV_K, short, T, type Pptx } from './deck-kit.ts';
 
 type D = { inspections: Inspection[]; branches: Branch[]; actions: ActionItem[] };
 export const monthLabel = (ym: string) => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString('ar-SA-u-nu-latn', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -45,7 +45,7 @@ export async function buildMonthlyDeck(d: D, ym: string, logoWhite?: string | nu
   const pics = visitedIds.map(id => fac.get(id)).filter((x): x is string => Boolean(x)).slice(0, 3);
   if (pics.length) {
     const h = H / pics.length;
-    pics.forEach((data, k) => cv.addImage({ data, x: 0, y: k * h, w: 4.6, h: h - (k < pics.length - 1 ? 0.04 : 0), sizing: { type: 'cover', w: 4.6, h: h - (k < pics.length - 1 ? 0.04 : 0) } }));
+    pics.forEach((data, k) => addPhoto(cv, data, 0, k * h, 4.6, h - (k < pics.length - 1 ? 0.04 : 0)));
     cv.addShape(p.ShapeType.rect, { x: 4.6, y: 0, w: 0.06, h: H, fill: { color: C.corn }, line: { color: C.corn, width: 0 } });
   } else {
     cv.addShape(p.ShapeType.ellipse, { x: -2.2, y: 1.4, w: 6.4, h: 6.4, fill: { color: C.navy2 }, line: { color: C.navy2, width: 0 } });
@@ -99,7 +99,7 @@ export async function buildMonthlyDeck(d: D, ym: string, logoWhite?: string | nu
     if (!list.length) { T(rk, '—', { x, y: 1.8, w: 4.3, h: 0.3, fontSize: 12, color: C.muted }); return; }
     list.slice(0, 5).forEach((r, k) => { const y = 1.75 + k * 0.64; card(p, rk, x, y, 4.3, 0.54);
       const img = fac.get(r.branch.id);
-      if (img) rk.addImage({ data: img, x: x + 3.62, y: y + 0.05, w: 0.62, h: 0.44, sizing: { type: 'cover', w: 0.62, h: 0.44 }, rounding: false });
+      if (img) addPhoto(rk, img, x + 3.62, y + 0.05, 0.62, 0.44);
       T(rk, short(r.branch.name, 30), { x: x + 1.0, y: y + 0.07, w: img ? 2.5 : 3.15, h: 0.4, fontSize: 11, bold: true, color: C.navy, valign: 'middle' });
       T(rk, `${Math.round(r.score)}%`, { x: x + 0.12, y: y + 0.07, w: 0.85, h: 0.4, fontSize: 14, bold: true, color: scoreColor(r.score), align: 'left', valign: 'middle' }); });
   };

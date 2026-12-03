@@ -1,6 +1,7 @@
 // Shared design system for every generated PowerPoint (visit report, monthly report).
 // Brand: Dark Royal Blue #07014F, Sweet Milk #DBD4CA, Cornflower #7584F7, Camel #B66F4A, Royal Green #234E31.
 import type PptxGenJS from 'pptxgenjs';
+import { imageSize } from './image-size.ts';
 
 export type Pptx = PptxGenJS;
 export type Slide = PptxGenJS.Slide;
@@ -20,9 +21,37 @@ export const CLS: Record<string, { color: string; soft: string }> = {
 export const scoreColor = (v: number | null) => v === null ? C.muted : v >= 90 ? '2E8B57' : v >= 80 ? '4F5FE0' : v >= 70 ? 'C9962E' : C.red;
 const SHADOW = { type: 'outer' as const, blur: 8, offset: 2, angle: 90, color: '07014F', opacity: 0.08 };
 
-/** Right-aligned Arabic text box with sane defaults. */
+/* ---------- text fitting ----------
+ * PowerPoint, Keynote and Google Slides do NOT shrink text when a file is opened (only LibreOffice does), so
+ * a box with `fit: 'shrink'` overflows its card there. Sizes are therefore computed here, conservatively. */
+const EM = 0.56, LINE = 1.3; // average Arabic glyph width and line height, in em
+export const linesFor = (text: string, wIn: number, pt: number) => { const per = Math.max(6, Math.floor((wIn * 72 - 2) / (pt * EM))); return String(text).split('\n').reduce((n, para) => n + Math.max(1, Math.ceil(para.length / per)), 0); };
+/** Height in inches that `text` needs in a box `wIn` wide at `pt` (optional line-spacing multiple). */
+export const textHeight = (text: string, wIn: number, pt: number, ls = 1) => linesFor(text, wIn, pt) * pt * LINE * ls / 72;
+/** Largest size ≤ maxPt (down to minPt, in 0.5 steps) at which `text` fits a wIn × hIn box. */
+export function fitPt(text: string, wIn: number, hIn: number, maxPt: number, minPt = 8, ls = 1) { for (let pt = maxPt; pt >= minPt; pt -= 0.5) if (textHeight(text, wIn, pt, ls) <= hIn) return pt; return minPt; }
+/** `text` cut (with …) so it fits wIn × hIn at pt. Used only when even the smallest size would overflow. */
+export function clipText(text: string, wIn: number, hIn: number, pt: number, ls = 1) {
+  const lines = Math.max(1, Math.floor(hIn * 72 / (pt * LINE * ls))), per = Math.max(6, Math.floor((wIn * 72 - 2) / (pt * EM)));
+  return text.length <= lines * per ? text : `${text.slice(0, lines * per - 2).trimEnd()}…`;
+}
+
+/** Right-aligned Arabic text box with sane defaults. `fit: 'shrink'` is resolved here into an explicit size. */
 export function T(s: Slide, text: string | PptxGenJS.TextProps[], o: PptxGenJS.TextPropsOptions) {
-  s.addText(text as never, { fontFace: FONT, align: 'right', rtlMode: true, color: C.ink, margin: 0, valign: 'top', ...o });
+  const opts = { ...o } as PptxGenJS.TextPropsOptions & { fit?: string };
+  if (opts.fit === 'shrink' && typeof text === 'string' && typeof opts.w === 'number' && typeof opts.h === 'number' && typeof opts.fontSize === 'number') {
+    const ls = typeof opts.lineSpacingMultiple === 'number' ? opts.lineSpacingMultiple : 1;
+    const pt = fitPt(text, opts.w, opts.h, opts.fontSize, 8, ls);
+    opts.fontSize = pt; if (textHeight(text, opts.w, pt, ls) > opts.h) text = clipText(text, opts.w, opts.h, pt, ls);
+  }
+  delete opts.fit;
+  s.addText(text as never, { fontFace: FONT, align: 'right', rtlMode: true, color: C.ink, margin: 0, valign: 'top', ...opts });
+}
+/** Photo placed in an x,y,w,h frame, cropped (never stretched) to fill it. Falls back to a plain placement for unknown formats. */
+export function addPhoto(s: Slide, data: string, x: number, y: number, w: number, h: number, mode: 'cover' | 'contain' = 'cover') {
+  const n = imageSize(data);
+  if (!n) { s.addImage({ data, x, y, w, h }); return; }
+  s.addImage({ data, x, y, w: n.w / 100, h: n.h / 100, sizing: { type: mode, w, h } } as never);
 }
 export function card(p: Pptx, s: Slide, x: number, y: number, w: number, h: number, fill: string = C.card, opts: { line?: string; shadow?: boolean; radius?: number } = {}) {
   s.addShape(p.ShapeType.roundRect, { x, y, w, h, fill: { color: fill }, line: { color: opts.line ?? fill, width: opts.line ? 0.75 : 0 }, rectRadius: opts.radius ?? 0.12, shadow: opts.shadow === false ? undefined : SHADOW });

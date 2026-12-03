@@ -106,6 +106,10 @@ await step('Excel and PowerPoint exports download', async () => {
   const [y] = await Promise.all([A.p.waitForEvent('download', { timeout: 60000 }), A.p.getByRole('button', { name: 'PowerPoint · عرض مفصّل' }).click()]);
   assert.match(x.suggestedFilename(), /^RQ-\d{4}-00001_HAS\.01_/); assert.match(y.suggestedFilename(), /\.pptx$/);
   await y.saveAs(`${OUT}/cloud-report.pptx`);
+  // the company-template deck: opens as a real PowerPoint package with the visit's photo cropped into its frame
+  const [t] = await Promise.all([A.p.waitForEvent('download', { timeout: 60000 }), A.p.getByRole('button', { name: 'PowerPoint · القالب المعتمد' }).click()]);
+  assert.match(t.suggestedFilename(), /Ratio-template\.pptx$/); await t.saveAs(`${OUT}/cloud-template.pptx`);
+  const { readFileSync } = await import('node:fs'); const tb = readFileSync(`${OUT}/cloud-template.pptx`); assert.ok(tb.length > 50000 && tb[0] === 0x50 && tb[1] === 0x4b, 'a zip/pptx file');
 });
 
 const B = await newDevice();
