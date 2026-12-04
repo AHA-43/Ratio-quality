@@ -5,8 +5,11 @@ import { ErrorBoundary } from '@/components/error-boundary';
 
 import './index.css';
 import './brand.css';
+import './motion.css';
+import { initMotion } from './features/motion';
 import { installErrorLog } from './errorlog';
 installErrorLog();
+initMotion();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

@@ -1,0 +1,99 @@
+/* Motion system: tokens, route transitions (View Transitions API), sliding pills, ripple, sheet drag.
+   Everything here degrades to the existing fades when a browser lacks the feature, and is switched off by
+   prefers-reduced-motion or the in-app "calm motion" setting (html[data-motion="reduced"]). */
+:root {
+  --dur-instant: 90ms; --dur-fast: 160ms; --dur-base: 260ms; --dur-slow: 400ms; --dur-deliberate: 560ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-decel: cubic-bezier(.05, .7, .1, 1);
+  --ease-accel: cubic-bezier(.3, 0, .8, .15);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    /* damped spring (ζ≈.62), ~8% overshoot, settles in one second */
+    --ease-spring: linear(0, 0.065 3.6%, 0.218 7.1%, 0.406 10.7%, 0.593 14.3%, 0.758 17.9%, 0.888 21.4%, 0.981 25%, 1.041 28.6%, 1.073 32.1%, 1.083 35.7%, 1.08 39.3%, 1.068 42.9%, 1.053 46.4%, 1.037 50%, 1.023 53.6%, 1.011 57.1%, 1.003 60.7%, 0.997 64.3%, 0.994 67.9%, 0.993 75%, 0.995 82.1%, 0.998 89.3%, 1);
+  }
+}
+
+/* ---------- Route transitions ---------- */
+html[data-vt] .route-in, html[data-vt] .page-content { animation: none; }
+html[data-vt-run] main.page-wrap { view-transition-name: page; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-group(page) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
+::view-transition-old(page), ::view-transition-new(page) { animation-duration: var(--dur-base); animation-timing-function: var(--ease-out); animation-fill-mode: both; mix-blend-mode: normal; }
+/* deeper (forward): the new page rises into place, the old one recedes */
+html[data-vt="fwd"]::view-transition-old(page) { animation-name: vt-recede; animation-duration: var(--dur-fast); }
+html[data-vt="fwd"]::view-transition-new(page) { animation-name: vt-rise; animation-delay: 40ms; }
+/* back: the old page drops away, the one underneath settles back */
+html[data-vt="back"]::view-transition-old(page) { animation-name: vt-drop; animation-duration: var(--dur-fast); }
+html[data-vt="back"]::view-transition-new(page) { animation-name: vt-settle; animation-delay: 30ms; }
+/* tabs: lateral slide that follows the tab order (RTL: the next tab is to the left) */
+html[data-vt="tab-next"]::view-transition-old(page) { animation-name: vt-out-left; animation-duration: var(--dur-fast); }
+html[data-vt="tab-next"]::view-transition-new(page) { animation-name: vt-in-from-left; animation-delay: 30ms; }
+html[data-vt="tab-prev"]::view-transition-old(page) { animation-name: vt-out-right; animation-duration: var(--dur-fast); }
+html[data-vt="tab-prev"]::view-transition-new(page) { animation-name: vt-in-from-right; animation-delay: 30ms; }
+@keyframes vt-recede { to { opacity: 0; transform: scale(.985); } }
+@keyframes vt-rise { from { opacity: 0; transform: translateY(14px) scale(.992); } }
+@keyframes vt-drop { to { opacity: 0; transform: translateY(10px) scale(.992); } }
+@keyframes vt-settle { from { opacity: 0; transform: scale(1.012); } }
+@keyframes vt-out-left { to { opacity: 0; transform: translateX(-26px); } }
+@keyframes vt-out-right { to { opacity: 0; transform: translateX(26px); } }
+@keyframes vt-in-from-left { from { opacity: 0; transform: translateX(-30px); } }
+@keyframes vt-in-from-right { from { opacity: 0; transform: translateX(30px); } }
+
+/* ---------- Scroll-aware top bar ---------- */
+.topbar { transition: box-shadow var(--dur-base) var(--ease-out), background-color var(--dur-base), backdrop-filter var(--dur-base); }
+html[data-scrolled] .topbar { box-shadow: 0 6px 22px -14px #07014f66; background-color: rgba(244, 241, 235, .97); }
+
+/* ---------- Sliding pill indicators ---------- */
+.bottom-nav[data-pill], .pr-tabs[data-pill], .bp-tabs[data-pill], .pr-plan-head .segmented[data-pill] { position: relative; isolation: isolate; }
+.bottom-nav[data-pill] { position: fixed; }
+[data-pill]::before { content: ""; position: absolute; z-index: -1; top: 0; left: 0; width: var(--pill-w, 0); height: var(--pill-h, 0); transform: translate(var(--pill-x, 0), var(--pill-y, 0)); border-radius: var(--pill-r, 12px); background: var(--pill-bg, transparent); box-shadow: var(--pill-sh, none); pointer-events: none; opacity: 0; transition: transform var(--dur-slow) var(--ease-spring), width var(--dur-slow) var(--ease-spring), height var(--dur-base) var(--ease-out), opacity var(--dur-base); }
+[data-pill="on"]::before { opacity: 1; }
+[data-pill="init"]::before { transition: none; }
+.bottom-nav[data-pill] { --pill-bg: var(--corn-soft); --pill-r: 16px; }
+.bottom-nav[data-pill] .nav-ico::before { display: none; }
+.pr-tabs[data-pill] { --pill-bg: #fff; --pill-sh: 0 3px 10px #07014f18; --pill-r: 12px; }
+.pr-tabs[data-pill] button.on { background: transparent; box-shadow: none; }
+.bp-tabs[data-pill] { --pill-bg: var(--navy); --pill-r: 10px; }
+.bp-tabs[data-pill] button.on { background: transparent; }
+.pr-plan-head .segmented[data-pill] { --pill-bg: #fff; --pill-sh: 0 2px 8px #07014f1f; --pill-r: 11px; }
+.pr-plan-head .segmented[data-pill] button.active { background: transparent; box-shadow: none; }
+.pr-tabs[data-pill] button, .bp-tabs[data-pill] button, .pr-plan-head .segmented[data-pill] button { position: relative; transition: color var(--dur-base) var(--ease-standard), transform var(--dur-fast) var(--ease-out); }
+
+/* ---------- Ripple + press feedback ---------- */
+.rpl-wrap { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 0; }
+.rpl { position: absolute; border-radius: 50%; background: currentColor; opacity: .16; transform: scale(0); animation: rpl .6s var(--ease-out) forwards; }
+@keyframes rpl { to { transform: scale(1); opacity: 0; } }
+.button, .icon-button, .so-btns button, .so-all, .so-nav, .filter-chip, .more-grid a, .dm-seg button, .dm-toggle { transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), background-color var(--dur-base), color var(--dur-base), border-color var(--dur-base), opacity var(--dur-base); }
+.button:active, .icon-button:active, .so-all:active, .so-nav:active, .more-grid a:active, .dm-toggle:active { transform: scale(.96); transition-duration: var(--dur-instant); }
+.so-btns button:active { transform: scale(.88); transition-duration: var(--dur-instant); }
+@media (hover: hover) {
+  .button:hover:not(:disabled), .icon-button:hover { transform: translateY(-1px); }
+  .button:active:not(:disabled) { transform: scale(.96); }
+}
+:focus-visible { outline-offset: 3px; transition: outline-offset var(--dur-fast) var(--ease-out); }
+
+/* ---------- Bottom sheets ---------- */
+.is-body { will-change: transform; } .more-sheet .is-body { touch-action: none; }
+.is-body::before { content: ""; display: block; width: 38px; height: 4px; border-radius: 4px; background: #d6d3e6; margin: -10px auto 14px; }
+.is-body.dragging { transition: none !important; animation: none !important; }
+.is-body.spring-back { transition: transform var(--dur-slow) var(--ease-spring); }
+.is-body.leaving { transition: transform var(--dur-base) var(--ease-accel); }
+.install-sheet { transition: opacity var(--dur-base); }
+.install-sheet.leaving { opacity: 0; }
+
+/* ---------- Details open/close (progressive: Chromium 131+) ---------- */
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; overflow: clip; transition: height var(--dur-base) var(--ease-out), content-visibility var(--dur-base) allow-discrete; }
+  details[open]::details-content { height: auto; }
+}
+details > summary { transition: color var(--dur-fast), background-color var(--dur-fast); }
+
+/* ---------- Calm motion (OS setting or in-app switch) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
+html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }

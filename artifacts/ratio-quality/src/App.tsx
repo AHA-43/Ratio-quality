@@ -4,6 +4,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
+import { useTransitionLocation } from './features/motion';
 import { Route, Switch, useLocation, useRoute, Router as WouterRouter, Link } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { Form } from '@/components/ui/form';
@@ -960,6 +961,6 @@ function Root() {
   return <Router/>;
 }
 function App() {
-  return <QueryClientProvider client={queryClient}><TooltipProvider><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><AuthGate><Root/></AuthGate></WouterRouter><Toaster/></TooltipProvider></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><TooltipProvider><WouterRouter hook={useTransitionLocation} base={import.meta.env.BASE_URL.replace(/\/$/, '')}><AuthGate><Root/></AuthGate></WouterRouter><Toaster/></TooltipProvider></QueryClientProvider>;
 }
 export default App;
