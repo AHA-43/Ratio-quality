@@ -97,3 +97,35 @@ details > summary { transition: color var(--dur-fast), background-color var(--du
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 }
 html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+
+/* ---------- Swipe rows (quick visit) ---------- */
+.so-row { position: relative; overflow: hidden; touch-action: pan-y; padding: 0; display: block; }
+.so-row-in { position: relative; z-index: 1; display: flex; align-items: stretch; gap: 8px; padding: 6px 8px 6px 6px; background: inherit; border-radius: inherit; transform: translateX(var(--sx, 0)); transition: transform var(--dur-slow) var(--ease-spring); }
+.so-row.swiping .so-row-in { transition: none; }
+.so-swipe-bg { position: absolute; inset: 0; z-index: 0; display: flex; align-items: center; gap: 8px; padding: 0 22px; font-weight: 800; font-size: 14px; opacity: 0; transition: opacity var(--dur-fast); }
+.so-swipe-bg.pass { background: #2e8b57; color: #fff; justify-content: flex-start; }
+.so-swipe-bg.fail { background: #c43b32; color: #fff; justify-content: flex-end; }
+.so-row[data-swipe^="pass"] .so-swipe-bg.pass, .so-row[data-swipe^="fail"] .so-swipe-bg.fail { opacity: 1; }
+.so-row[data-swipe$="-go"] .so-swipe-bg svg { animation: pop-in .3s var(--ease-spring); }
+.so-row.swiping { user-select: none; }
+
+/* ---------- Completion ---------- */
+.so.is-done .so-ico { background: #2e8b57; color: #fff; animation: done-pop .6s var(--ease-spring); }
+.so.is-done .so-bar i { background: linear-gradient(90deg, #2e8b57, #4aae7b); box-shadow: 0 0 0 0 #2e8b5766; animation: done-pulse 1.1s var(--ease-out) .1s 1; }
+@keyframes done-pop { 0% { transform: scale(.6) rotate(-12deg); } 60% { transform: scale(1.12); } 100% { transform: none; } }
+@keyframes done-pulse { 0% { box-shadow: 0 0 0 0 #2e8b5788; } 100% { box-shadow: 0 0 0 14px #2e8b5700; } }
+
+/* ---------- Undo toast ---------- */
+.undo-toast { position: fixed; z-index: 70; inset-inline: 16px; bottom: calc(86px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 420px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 14px; border-radius: 16px; background: var(--navy); color: #fff; box-shadow: 0 16px 36px -12px #07014f88; overflow: hidden; animation: toast-in var(--dur-slow) var(--ease-spring) both; }
+.undo-toast button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: #ffffff24; color: #fff; border-radius: 10px; min-height: 36px; padding: 0 14px; font: inherit; font-weight: 800; cursor: pointer; }
+.undo-toast .undo-bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: var(--corn, #f5c542); transform-origin: right; animation: undo-run var(--undo-ms, 6s) linear forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(18px) scale(.96); } }
+@keyframes undo-run { to { transform: scaleX(0); } }
+@media (min-width: 900px) { .undo-toast { bottom: 28px; } }
+
+/* ---------- Recent branches ---------- */
+.recent-branches { display: grid; gap: 8px; margin: 2px 0 10px; }
+.recent-branches small { color: #6b6b99; font-weight: 700; }
+.recent-branches div { display: flex; flex-wrap: wrap; gap: 8px; }
+.recent-branches button { border: 1px solid var(--milk-line); background: #fff; color: var(--navy); border-radius: 99px; min-height: 40px; padding: 0 14px; font: inherit; font-weight: 700; cursor: pointer; transition: transform var(--dur-fast) var(--ease-spring), background-color var(--dur-fast); }
+.recent-branches button:active { transform: scale(.94); background: var(--corn-soft); }

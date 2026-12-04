@@ -5,6 +5,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import { useTransitionLocation } from './features/motion';
+import { UndoHost, undoToast, haptic } from './features/feedback';
 import { Route, Switch, useLocation, useRoute, Router as WouterRouter, Link } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { Form } from '@/components/ui/form';
@@ -192,6 +193,7 @@ function AppShell({ children }: { children: ReactNode }) {
       {storageWarn && <div className="storage-banner" role="alert"><b>مساحة جهازك شبه ممتلئة ({storageWarn.pct}%)</b><span>ارفع الزيارات المعلّقة، ثم احذف المسودات القديمة والتجريبية لتفادي فقدان التقدّم.</span></div>}
       {mobileMenu && <MoreSheet location={location} onClose={() => setMobileMenu(false)}/>}
       <AskName/>
+      <UndoHost/>
       <PullToRefresh enabled={cloudEnabled && online} onRefresh={() => syncAll()}/>
       <main className="page-wrap"><div key={location} className="route-in">{children}</div></main>
       <nav className="bottom-nav" aria-label="التنقل الرئيسي">{nav.filter(n => n.href !== '/settings').map(n => <Link href={n.href} key={n.href} data-testid={`bottom-nav-${n.href === '/' ? 'home' : n.href.slice(1)}`} className={location === n.href ? 'selected' : ''}><span className="nav-ico"><n.icon size={22}/></span><span>{n.label}</span></Link>)}<button type="button" className={`more-tab ${mobileMenu || inMore ? 'selected' : ''}`} onClick={() => setMobileMenu(true)} aria-haspopup="dialog" data-testid="bottom-nav-more"><span className="nav-ico"><MoreHorizontal size={22}/></span><span>المزيد</span></button></nav>
@@ -390,12 +392,13 @@ function VisitsPage({ data }: { data: ReturnType<typeof useLocalData> }) {
   const [visitDate, setVisitDate] = useState('');
   const [classification, setClassification] = useState('الكل');
   const activeFilters = [branchId !== 'الكل', Boolean(visitDate), classification !== 'الكل'].filter(Boolean).length;
-  const removeDraft = async (i: Inspection) => {
-    if (!window.confirm(`حذف مسودة «${i.branchName}» (${i.date.slice(0, 10)})؟ لا يمكن التراجع.`)) return;
-    await remove('inspections', i.id); await data.refresh();
+  const [hidden, setHidden] = useState<string[]>([]);
+  const removeDraft = (i: Inspection) => {
+    setHidden(h => [...h, i.id]);
+    undoToast(`حُذفت مسودة «${i.branchName}»`, () => setHidden(h => h.filter(x => x !== i.id)), () => { remove('inspections', i.id).then(() => data.refresh()).finally(() => setHidden(h => h.filter(x => x !== i.id))); });
   };
   const normalizedQuery = query.trim().toLocaleLowerCase('ar');
-  const filtered = data.inspections.filter(i => {
+  const filtered = data.inspections.filter(i => !hidden.includes(i.id)).filter(i => {
     const score = calculateScore(i.questionSnapshot, i.answers);
     const textMatches = `${i.branchName} ${i.inspector} ${i.type}`.toLocaleLowerCase('ar').includes(normalizedQuery);
     return textMatches
@@ -477,6 +480,8 @@ function BranchPicker({ branches, value, onChange, scores = {} }: { branches: Br
   const [view, setView] = useState<'list' | 'map' | 'street'>('map');
   const { pos: me, state: geo, locate } = useMyPosition();
   const selected = branches.find(b => b.id === value);
+  const recent = useMemo(() => { try { return (JSON.parse(localStorage.getItem('rq-recent-branches') || '[]') as string[]).map(id => branches.find(b => b.id === id && !b.archived)).filter((b): b is Branch => Boolean(b)).slice(0, 4); } catch { return []; } }, [branches]);
+  const pick = (id: string) => { try { const r = [id, ...(JSON.parse(localStorage.getItem('rq-recent-branches') || '[]') as string[]).filter(x => x !== id)].slice(0, 6); localStorage.setItem('rq-recent-branches', JSON.stringify(r)); } catch { /* ignore */ } haptic('tap'); onChange(id); };
   const list = useMemo(() => {
     const n = normAr(q.trim());
     const rows = branches.filter(b => !n || normAr(b.name).includes(n) || (b.code ?? '').toLowerCase().includes(n))
@@ -491,8 +496,9 @@ function BranchPicker({ branches, value, onChange, scores = {} }: { branches: Br
       <button type="button" className={`near-me ${me ? 'on' : ''}`} onClick={locate} disabled={geo === 'busy'}>{geo === 'busy' ? 'جارٍ تحديد موقعك…' : me ? '◎ مرتبة حسب الأقرب' : '◎ الأقرب لي'}</button>
     </div>
     {geo === 'denied' && <small className="form-error">تعذّر الوصول لموقعك. فعّل إذن الموقع للمتصفح ثم حاول مجدداً.</small>}
+    {!q.trim() && recent.length > 0 && <div className="recent-branches"><small>زرتَها مؤخراً</small><div>{recent.map(b => <button type="button" key={b.id} onClick={() => pick(b.id)} data-testid={`recent-branch-${b.id}`}>{b.name}</button>)}</div></div>}
     <div className="branch-search"><Search size={18}/><input className="typed-input" value={q} onChange={e => setQ(e.target.value)} placeholder="ابحث باسم الفرع أو الكود (مثال: HAS.01)" autoComplete="off" data-testid="input-branch-search"/></div>
-    {q.trim() || view === 'list' ? <div className="branch-list" role="listbox" aria-label="الفروع">{list.length ? list.map(({ b, km }) => <button type="button" role="option" aria-selected={false} key={b.id} className="branch-option" onClick={() => onChange(b.id)}><span>{b.name}{b.demo ? ' · فرع مثال' : ''}</span><span className="bo-meta">{km != null && <span className="branch-km">{fmtKm(km)}</span>}{b.code && <span className="branch-code">{b.code}</span>}</span></button>) : <div className="branch-empty">لا توجد فروع مطابقة</div>}</div> : view === 'street' ? <Suspense fallback={<div className="map-loading">جارٍ تحميل الخريطة…</div>}><BranchMap branches={branches} scores={scores} onSelect={onChange} me={me}/></Suspense> : <SaudiMap branches={branches} scores={scores} onSelect={onChange} me={me}/>}
+    {q.trim() || view === 'list' ? <div className="branch-list" role="listbox" aria-label="الفروع">{list.length ? list.map(({ b, km }) => <button type="button" role="option" aria-selected={false} key={b.id} className="branch-option" onClick={() => pick(b.id)}><span>{b.name}{b.demo ? ' · فرع مثال' : ''}</span><span className="bo-meta">{km != null && <span className="branch-km">{fmtKm(km)}</span>}{b.code && <span className="branch-code">{b.code}</span>}</span></button>) : <div className="branch-empty">لا توجد فروع مطابقة</div>}</div> : view === 'street' ? <Suspense fallback={<div className="map-loading">جارٍ تحميل الخريطة…</div>}><BranchMap branches={branches} scores={scores} onSelect={onChange} me={me}/></Suspense> : <SaudiMap branches={branches} scores={scores} onSelect={onChange} me={me}/>}
   </div>;
 }
 
@@ -595,7 +601,7 @@ function InspectionRunner({ data }: { data: ReturnType<typeof useLocalData> }) {
   const [quick, setQuick] = useState(() => { try { return localStorage.getItem('rq-quick') === 'on'; } catch { return false; } });
   const [overview, setOverview] = useState(true);
   const [conflict, setConflict] = useState<Inspection | null>(() => getConflict(id));
-  const [toast, setToast] = useState<{ text: string; back: number } | null>(null);
+  const [toast, setToast] = useState<{ text: string; back: number; undo?: () => void } | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const [signatures, setSignatures] = useState<NonNullable<Inspection['signatures']>>(inspection?.signatures || {});
   const prev = useMemo(() => inspection ? previousInspection(data.inspections, inspection.branchId, inspection.id) : undefined, [data.inspections, inspection?.id]);
@@ -694,9 +700,9 @@ function InspectionRunner({ data }: { data: ReturnType<typeof useLocalData> }) {
     if (value === 'fail') { setIndex(questions.findIndex(x => x.id === qq.id)); setOverview(false); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   };
   const overviewBulk = (ids: number[]) => {
+    const before = answers; haptic('ok');
     setAnswers(old => { const next = { ...old }; for (const id2 of ids) { const qq = questions.find(x => x.id === id2); if (qq) next[id2] = { ...defaultAnswer(old[id2]), value: 'pass', severity: qq.severity }; } return next; });
-    try { navigator.vibrate?.(14); } catch { /* unsupported */ }
-    setToast({ text: `✓ ${ids.length} بنداً مطابقاً`, back: index });
+    setToast({ text: `✓ ${ids.length} بنداً مطابقاً`, back: index, undo: () => setAnswers(old => { const next = { ...old }; for (const id2 of ids) { if (before[id2]) next[id2] = before[id2]; else delete next[id2]; } return next; }) });
   };
   const gotoSection = (delta: number) => {
     const at = sectionGroups.indexOf(q.section), to = at + delta;
@@ -839,7 +845,7 @@ function InspectionRunner({ data }: { data: ReturnType<typeof useLocalData> }) {
       </div>
     </div>, document.body)}
     {annot && answer.attachments.find(a => a.id === annot) && <AnnotatorFor att={answer.attachments.find(a => a.id === annot)!} onCancel={() => setAnnot(null)} onSave={d => { update({ attachments: answer.attachments.map(a => a.id === annot ? { ...a, data: d, annotated: true } : a) }); setAnnot(null); }}/>}
-    {toast && <div className="field-toast" role="status"><span>{toast.text}</span><button onClick={() => { setIndex(toast.back); setToast(null); }}>تراجع</button></div>}
+    {toast && <div className="field-toast" role="status"><span>{toast.text}</span><button onClick={() => { if (toast.undo) toast.undo(); else setIndex(toast.back); setToast(null); }}>تراجع</button></div>}
   </div>;
 }
 
