@@ -31,3 +31,8 @@ The system supports PDF, Excel, and PowerPoint exports. Branch managers receive 
 - [Application](artifacts/ratio-quality)
 - [Firebase setup](docs/FIREBASE-SETUP.md)
 - [Operations and known limitations](docs/OPERATIONS.md)
+
+
+## Live application
+
+[Open Ratio Quality](https://ratio-quality.web.app). Application access requires an invited account.
