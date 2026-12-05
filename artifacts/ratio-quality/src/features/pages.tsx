@@ -396,7 +396,7 @@ export function BranchesPage({ data }: { data: AppData }) {
     <div className="branch-tools"><input className="typed-input" value={q} onChange={e => setQ(e.target.value)} placeholder="ابحث بالاسم أو الكود"/>
       <div className="segmented">{([['score', 'الأضعف أولاً'], ['due', 'الأطول بلا زيارة'], ['name', 'أبجدياً']] as const).map(([k, l]) => <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>{l}</button>)}</div></div>
     <div className="br-regions">{[['', data.branches.filter(b => !b.archived).length] as [string, number], ...regionCounts].map(([r, c]) => <button key={r || 'all'} type="button" className={region === r ? 'on' : ''} onClick={() => setRegion(r)}>{r ? shortRegion(r) : 'كل المناطق'}<span>{c}</span></button>)}</div>
-    <div className="branch-grid">{rows.slice(0, shown).map(r => <Link key={r.b.id} href={`/branches/${r.b.id}`} className="branch-tile">
+    <div className="branch-grid">{rows.slice(0, shown).map(r => <Link key={r.b.id} href={`/branches/${r.b.id}`} className="branch-tile" data-vt-card>
       <span className={`score-dot ${classTone(r.last?.classification ?? null)}`}>{r.last?.score ?? '—'}{r.last?.score != null && <small>%</small>}</span>
       <span className="bt-main"><b>{r.b.name}</b><small>{r.b.code ?? '—'} · {r.visits ? `${r.visits} زيارة · آخرها قبل ${r.daysSince} يوم` : 'لم يُزر بعد'}</small></span>
       {r.overdue > 0 ? <span className="bt-flag red">{r.overdue} متأخر</span> : r.open > 0 ? <span className="bt-flag">{r.open} مفتوح</span> : null}

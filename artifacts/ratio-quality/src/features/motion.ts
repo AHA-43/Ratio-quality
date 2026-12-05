@@ -23,7 +23,8 @@ export function transitionKind(from: string, to: string): Kind {
 }
 
 type VT = (cb: () => void) => { finished: Promise<void> };
-let running = false;
+let running = false; let lastCard: HTMLElement | null = null;
+const NAME = 'branch-card';
 /** Runs `go` inside a view transition when the browser supports it (otherwise just runs it). */
 export function withTransition(from: string, to: string, go: () => void) {
   const el = document.documentElement;
@@ -32,10 +33,13 @@ export function withTransition(from: string, to: string, go: () => void) {
     el.removeAttribute('data-vt'); go(); return;
   }
   running = true;
+  const src = lastCard && lastCard.isConnected ? lastCard : null; lastCard = null;
+  if (src) src.style.viewTransitionName = NAME;
+  let dst: HTMLElement | null = null;
   el.dataset.vt = transitionKind(from, to); el.setAttribute('data-vt-run', '');
-  const done = () => { running = false; el.removeAttribute('data-vt-run'); };
+  const done = () => { running = false; el.removeAttribute('data-vt-run'); if (src) src.style.viewTransitionName = ''; if (dst) dst.style.viewTransitionName = ''; };
   try {
-    const t = start(() => { flushSync(go); });
+    const t = start(() => { flushSync(go); if (src) { dst = document.querySelector<HTMLElement>('[data-vt-target]'); if (dst) { src.style.viewTransitionName = ''; dst.style.viewTransitionName = NAME; } } });
     t.finished.then(done, done);
     window.setTimeout(done, 1500); // never leave the page tagged if the browser drops the transition
   } catch { done(); el.removeAttribute('data-vt'); go(); }
@@ -79,6 +83,7 @@ function enhancePills(root: ParentNode) {
 /* ---------- Ripple ---------- */
 const RIPPLE = '.button, .so-btns button, .so-all, .so-nav, .filter-chip, .pr-tabs button, .bp-tabs button, .segmented button, .more-grid a, .dm-seg button, .action-card, .branch-tile, .icon-button';
 function ripple(e: PointerEvent) {
+  lastCard = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-vt-card]') ?? null;
   if (e.button > 0 || reducedMotion()) return;
   const t = (e.target as HTMLElement | null)?.closest<HTMLElement>(RIPPLE);
   if (!t || (t as HTMLButtonElement).disabled) return;

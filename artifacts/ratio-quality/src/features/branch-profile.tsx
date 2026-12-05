@@ -42,7 +42,7 @@ export default function BranchProfile({ data }: { data: D }) {
 
   return <div className="page-content bprof">
     <Link href="/branches" className="back-link"><ArrowRight size={16}/> الفروع</Link>
-    <section className={`bp-hero2 ${facadeVisit ? 'has-photo' : ''}`}>
+    <section className={`bp-hero2 ${facadeVisit ? 'has-photo' : ''}`} data-vt-target>
       {facadeVisit?.facade && <MediaImg att={facadeVisit.facade} alt={`واجهة ${b.name}`} className="bp-hero2-img"/>}
       <div className="bp-hero2-shade"/>
       <div className="bp-hero2-txt">

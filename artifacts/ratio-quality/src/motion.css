@@ -152,3 +152,20 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 .ex-kpi i em, .hb-score { transform-origin: right; }
 .ex-kpi i em { animation: grow-x var(--dur-deliberate) var(--ease-out) .15s both; }
 @keyframes grow-x { from { transform: scaleX(0); } }
+
+/* ---------- Map transitions ---------- */
+.saudi-map svg.sm-overlay > g { transition: opacity .15s var(--ease-accel), transform .15s var(--ease-accel); }
+.saudi-map.leaving svg.sm-overlay > g { opacity: 0; }
+.saudi-map.leaving svg.sm-overlay > g .city, .saudi-map.leaving svg.sm-overlay > g .kpin { animation: none; transform: scale(.6); transition: transform .15s var(--ease-accel); }
+.saudi-map .ksa { transition: fill var(--dur-slow) var(--ease-standard); }
+.saudi-map .city .dot, .saudi-map .city .halo, .saudi-map .kpin .dot, .saudi-map .kpin .halo { transition: fill var(--dur-slow) var(--ease-standard), r var(--dur-base) var(--ease-spring), opacity var(--dur-base); }
+.saudi-map.moving .sm-stage > svg:first-child { will-change: contents; }
+.saudi-map .pulse-ring { fill: none; stroke: var(--navy); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; animation: pin-ring 1.6s var(--ease-out) infinite; pointer-events: none; }
+@keyframes pin-ring { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(3.2); opacity: 0; } }
+.saudi-map .route-line { stroke: #1a73e8; stroke-width: 4; stroke-linecap: round; fill: none; opacity: .75; animation: route-flow 1.2s linear infinite, route-in .7s var(--ease-out) both; pointer-events: none; }
+@keyframes route-flow { to { stroke-dashoffset: -28; } }
+@keyframes route-in { from { opacity: 0; } }
+
+/* ---------- Shared element: branch card -> profile ---------- */
+::view-transition-group(branch-card) { animation-duration: var(--dur-deliberate); animation-timing-function: var(--ease-out); z-index: 5; }
+::view-transition-old(branch-card), ::view-transition-new(branch-card) { height: 100%; object-fit: cover; mix-blend-mode: normal; }

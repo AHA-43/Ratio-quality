@@ -38,14 +38,23 @@ export function SaudiMap({ branches, scores = {}, onSelect, me }: { branches: Br
   const [hot, setHot] = useState<string | null>(null);
   const [vb, setVb] = useState<Box>(FULL);
   const anim = useRef(0);
+  const [moving, setMoving] = useState(false); const [leaving, setLeaving] = useState(false);
+  const calm = () => document.documentElement.dataset.motion === 'reduced' || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const zoomTo = (target: Box) => {
     cancelAnimationFrame(anim.current);
-    const from = { ...vb }, t0 = performance.now(), dur = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : 700;
-    const step = (t: number) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    const from = { ...vb }, t0 = performance.now();
+    // longer for bigger jumps (zoom ratio + travel), eased in and out like a camera move
+    const jump = Math.abs(Math.log(target.w / from.w)) + Math.hypot(target.x + target.w / 2 - from.x - from.w / 2, target.y + target.h / 2 - from.y - from.h / 2) / VW;
+    const dur = calm() ? 1 : Math.round(Math.min(950, 480 + jump * 260));
+    if (!calm()) setMoving(true);
+    const ease = (k: number) => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / dur), e = ease(k);
       setVb({ x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, w: from.w + (target.w - from.w) * e, h: from.h + (target.h - from.h) * e });
-      if (k < 1) anim.current = requestAnimationFrame(step); };
+      if (k < 1) anim.current = requestAnimationFrame(step); else setMoving(false); };
     anim.current = requestAnimationFrame(step);
   };
+  /** Old markers shrink away first, then the level changes and the camera moves; new markers pop in after. */
+  const go = (fn: () => void) => { if (calm()) { fn(); return; } setLeaving(true); window.setTimeout(() => { fn(); setLeaving(false); }, 150); };
   useEffect(() => () => cancelAnimationFrame(anim.current), []);
   const zoom = VW / vb.w;
 
@@ -62,13 +71,14 @@ export function SaudiMap({ branches, scores = {}, onSelect, me }: { branches: Br
   }, [reg, scores]);
   const cty = cities.find(c => c.name === city) ?? null;
 
-  const openRegion = (name: string) => { const r = regions.find(x => x.name === name); if (!r) return; setRegion(name); setCity(null); setHot(null);
+  const openRegionNow = (name: string) => { const r = regions.find(x => x.name === name); if (!r) return; setRegion(name); setCity(null); setHot(null);
     const cs = new Map<string, Item[]>(); for (const i of r.items) { const c = cityOf(i.b.name); (cs.get(c) ?? cs.set(c, []).get(c)!).push(i); }
     // a region with one city goes straight to its branches
     if (cs.size === 1) { const [only] = cs.keys(); setCity(only); zoomTo(fit(r.items, 16, .14)); } else zoomTo(fit(r.items, 110)); };
-  const openCity = (name: string) => { const c = cities.find(x => x.name === name); if (!c) return; setCity(name); setHot(null); zoomTo(fit(c.items, 16, .14)); };
-  const home = () => { setRegion(null); setCity(null); setHot(null); zoomTo(FULL); };
-  const up = () => { if (city && cities.length > 1) { setCity(null); setHot(null); reg && zoomTo(fit(reg.items, 110)); } else home(); };
+  const openCityNow = (name: string) => { const c = cities.find(x => x.name === name); if (!c) return; setCity(name); setHot(null); zoomTo(fit(c.items, 16, .14)); };
+  const homeNow = () => { setRegion(null); setCity(null); setHot(null); zoomTo(FULL); };
+  const upNow = () => { if (city && cities.length > 1) { setCity(null); setHot(null); reg && zoomTo(fit(reg.items, 110)); } else homeNow(); };
+  const openRegion = (n: string) => go(() => openRegionNow(n)), openCity = (n: string) => go(() => openCityNow(n)), home = () => go(homeNow), up = () => go(upNow);
 
   // "Nearest to me": open the city that contains the closest branch.
   useEffect(() => {
@@ -119,7 +129,7 @@ export function SaudiMap({ branches, scores = {}, onSelect, me }: { branches: Br
   const bubble = (g: Group, label: string, onClick: () => void, k: number, spot: Spot | undefined) => {
     const r = rOf(g.items.length); const [x, y] = P(g.x, g.y);
     return <g key={g.name} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
-      <g className={`city tone-${toneOf(g.avg)}`} style={{ animationDelay: `${k * 35}ms` }} onClick={onClick} role="button" aria-label={`${label}: ${g.items.length} فروع`}>
+      <g className={`city tone-${toneOf(g.avg)}`} style={{ animationDelay: `${120 + k * 45}ms` }} onClick={onClick} role="button" aria-label={`${label}: ${g.items.length} فروع`}>
         <circle r={r + 8} className="halo"/><circle r={r} className="dot" style={{ strokeWidth: 4 }}/>
         <text className="count" dy={9} style={{ fontSize: 26 }}>{g.items.length}</text>
         {spot && labelAt(spot, r + 4, 28, 'label', label)}
@@ -128,7 +138,7 @@ export function SaudiMap({ branches, scores = {}, onSelect, me }: { branches: Br
   const groupLabels = keepLabels((level === 'region' ? cities : level === 'kingdom' ? regions : []).map(c => { const [x, y] = P(c.x, c.y); return { id: c.name, x, y, text: level === 'kingdom' ? shortRegion(c.name) : c.name, r: rOf(c.items.length) + 8 }; }), 28);
   const pinLabels = level === 'city' && cty ? keepLabels([...cty.items].sort((a, b) => (hot === b.b.id ? 1 : 0) - (hot === a.b.id ? 1 : 0) || a.y - b.y).map(i => { const [x, y] = P(i.x, i.y); return { id: i.b.id, x, y, text: hot === i.b.id ? `${shortName(i.b.name)} · 00%` : shortName(i.b.name), r: 17 }; }), 22) : new Map<string, Spot>();
 
-  return <div className={`saudi-map lvl-${level}`}>
+  return <div className={`saudi-map lvl-${level} ${moving ? 'moving' : ''} ${leaving ? 'leaving' : ''}`}>
     <nav className="sm-crumbs" aria-label="مستوى الخريطة">
       <button type="button" onClick={home} className={level === 'kingdom' ? 'on' : ''}>المملكة</button>
       {reg && <><span>‹</span><button type="button" onClick={() => reg && (cities.length > 1 ? (setCity(null), setHot(null), zoomTo(fit(reg.items, 110))) : undefined)} className={level === 'region' ? 'on' : ''}>{shortRegion(reg.name)}</button></>}
@@ -150,12 +160,13 @@ export function SaudiMap({ branches, scores = {}, onSelect, me }: { branches: Br
     <svg className="sm-overlay" viewBox={`0 0 ${VW} ${VH}`} aria-hidden={false}>
       {level === 'kingdom' && regions.map((g, k) => bubble(g, shortRegion(g.name), () => openRegion(g.name), k, groupLabels.get(g.name)))}
       {level === 'region' && cities.map((g, k) => bubble(g, g.name, () => openCity(g.name), k, groupLabels.get(g.name)))}
-      {level === 'city' && cty && cty.items.map(i => { const s = scores[i.b.id]?.score ?? null; const on = hot === i.b.id; const r = on ? 14 : 10; const [x, y] = P(i.x, i.y);
+      {level === 'city' && cty && cty.items.map((i, k) => { const s = scores[i.b.id]?.score ?? null; const on = hot === i.b.id; const r = on ? 14 : 10; const [x, y] = P(i.x, i.y);
         return <g key={i.b.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
-          <g className={`kpin tone-${toneOf(s)} ${on ? 'on' : ''} ${i.p.exact ? '' : 'approx'}`} onClick={() => setHot(on ? null : i.b.id)} role="button" aria-label={i.b.name}>
-            <circle r={r + 7} className="halo"/><circle r={r} className="dot" style={{ strokeWidth: 3 }}/>
+          <g className={`kpin tone-${toneOf(s)} ${on ? 'on' : ''} ${i.p.exact ? '' : 'approx'}`} style={{ animationDelay: `${160 + k * 40}ms` }} onClick={() => setHot(on ? null : i.b.id)} role="button" aria-label={i.b.name}>
+            {on && <circle r={r} className="pulse-ring" key={`ring-${i.b.id}`}/>}<circle r={r + 7} className="halo"/><circle r={r} className="dot" style={{ strokeWidth: 3 }}/>
             {(on || pinLabels.has(i.b.id)) && labelAt(pinLabels.get(i.b.id) ?? 'up', r + 3, on ? 25 : 22, 'plabel', `${shortName(i.b.name)}${on && s != null ? ` · ${Math.round(s)}%` : ''}`)}
           </g></g>; })}
+      {meXY && level === 'city' && hot && (() => { const h = items.find(i => i.b.id === hot); if (!h) return null; const [x1, y1] = P(meXY[0], meXY[1]), [x2, y2] = P(h.x, h.y); const len = Math.hypot(x2 - x1, y2 - y1); return <line key={`route-${hot}`} className="route-line" x1={x1} y1={y1} x2={x2} y2={y2} style={{ ['--len' as string]: len, strokeDasharray: 14 }}/>; })()}
       {meXY && (() => { const [x, y] = P(meXY[0], meXY[1]); return <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} className="me"><circle r={26} className="me-halo"/><circle r={11} style={{ strokeWidth: 4 }}/></g>; })()}
     </svg>
     </div>
@@ -167,7 +178,7 @@ export function SaudiMap({ branches, scores = {}, onSelect, me }: { branches: Br
       {level === 'region' && cities.length > 1 && <div className="sm-chips">{cities.map(c => <button key={c.name} type="button" onClick={() => openCity(c.name)}><b>{c.name}</b><span>{c.items.length}</span></button>)}</div>}
       <div className="sm-list">{byCity.map(([c, list]) => <div key={c} className="sm-group">
         {level === 'region' && <div className="sm-gh">{c}<small>{list.length}</small></div>}
-        {list.map(({ b, p }) => { const s = scores[b.id]; return <button type="button" key={b.id} onClick={() => onSelect?.(b.id)} onMouseEnter={() => level === 'city' && setHot(b.id)} className={`sm-branch ${hot === b.id ? 'on' : ''}`}>
+        {list.map(({ b, p }) => { const s = scores[b.id]; return <button type="button" key={b.id} onClick={() => onSelect?.(b.id)} data-vt-card onMouseEnter={() => level === 'city' && setHot(b.id)} className={`sm-branch ${hot === b.id ? 'on' : ''}`}>
           <span className={`sm-score tone-${toneOf(s?.score ?? null)}`}>{s?.score != null ? Math.round(s.score) : '—'}</span>
           <span className="sm-name"><b>{b.name}</b><small>{b.code ?? ''}{me ? `${b.code ? ' · ' : ''}${fmtKm(distanceKm(me, p))}` : ''}{p.exact ? '' : ' · موقع تقريبي'}</small></span>
         </button>; })}
