@@ -184,6 +184,7 @@ function AppShell({ children }: { children: ReactNode }) {
       <div className="rail-label">المزيد</div>{moreNav.map(item => <Link key={item.href} href={item.href} className={`rail-link rail-more-link ${location === item.href ? 'active' : ''}`}><span>{item.label}</span></Link>)}<button type="button" className="rail-link rail-more-btn" onClick={() => setMobileMenu(true)} aria-haspopup="dialog" data-testid="rail-more"><MoreHorizontal size={18}/><span>المزيد</span></button><div className="rail-bottom"><div className="device-note"><ShieldCheck size={18}/><span>{cloudEnabled ? 'تُحفظ بياناتك على الجهاز وتُزامن مع حسابك عند توفر الإنترنت' : 'بياناتك محفوظة على هذا الجهاز فقط'}</span></div><span className="rail-version">ريشيو للجودة · 1.0</span></div>
     </aside>
     <div className="main-column">
+      <div className="scroll-progress no-print" aria-hidden="true"/>
       <header className="topbar">
         <button className="icon-button menu-toggle" onClick={() => setMobileMenu(!mobileMenu)} aria-label="فتح القائمة" data-testid="button-menu"><MoreHorizontal size={22}/></button>
         <div className="crumb">{nav.find(n => n.href === location)?.label || (location.startsWith('/inspection') ? 'الزيارة الميدانية' : location.startsWith('/reports') ? 'التقرير' : 'مساحة العمل')}</div>
@@ -328,12 +329,12 @@ function HomePage({ data }: { data: ReturnType<typeof useLocalData> }) {
     <TrainingDone/>
     <div className="today">
       <div className="today-hello"><div><small>{new Date().toLocaleDateString('ar-SA-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}</small><h1>{sessionGreeting(profile?.name && !looksAutoNamed(profile) ? profile.name : undefined)}</h1></div><span className="hello-actions"><Link href="/inspection/new" className="button button-primary" data-testid="button-start-inspection"><Plus size={18}/> زيارة جديدة</Link><Link href="/inspection/new?quick=1" className="button button-soft near-btn" data-testid="button-home-quick"><MapPin size={17}/> أقرب فرع</Link></span></div>
-      {latestDraft ? <Link href={`/inspection/${latestDraft.id}`} className="continue-card"><span className="ring" style={{ ['--p' as string]: draftPct }}><b>{draftPct}%</b></span><span><small>{latestDraft.workflow === 'returned' ? 'أُعيدت للتصحيح' : 'زيارة لم تكتمل'}</small><h2>{latestDraft.branchName}</h2><span className="cta">أكمل من حيث توقفت ←</span></span></Link>
+      {latestDraft ? <Link href={`/inspection/${latestDraft.id}`} className="continue-card"><span className="ring" style={{ ['--p' as string]: draftPct }}><b><CountUp to={draftPct} suffix="%" duration={800}/></b></span><span><small>{latestDraft.workflow === 'returned' ? 'أُعيدت للتصحيح' : 'زيارة لم تكتمل'}</small><h2>{latestDraft.branchName}</h2><span className="cta">أكمل من حيث توقفت ←</span></span></Link>
         : <Link href="/inspection/new" className="continue-card"><span className="ring" style={{ ['--p' as string]: 0 }}><b>+</b></span><span><small>لا توجد زيارة مفتوحة</small><h2>ابدأ زيارة جودة</h2><span className="cta">اختر الفرع وابدأ الفحص ←</span></span></Link>}
       <div className="attention">
-        {overdue > 0 && <Link href="/actions" className="red"><span>إجراءات تصحيحية متأخرة</span><b>{overdue}</b></Link>}
+        {overdue > 0 && <Link href="/actions" className="red"><span>إجراءات تصحيحية متأخرة</span><b><CountUp to={overdue} duration={700}/></b></Link>}
         {awaiting > 0 && <Link href="/reports" className="blue"><span>{approver ? 'تقارير بانتظار اعتمادك' : 'تقارير بانتظار الاعتماد'}</span><b>{awaiting}</b></Link>}
-        {returned > 0 && <Link href="/visits" className="amber"><span>زيارات أُعيدت للتصحيح</span><b>{returned}</b></Link>}
+        {returned > 0 && <Link href="/visits" className="amber"><span>زيارات أُعيدت للتصحيح</span><b><CountUp to={returned} duration={700}/></b></Link>}
       </div>
     </div>
     {data.error && <div className="alert alert-danger">{data.error}<Button variant="outline" onClick={data.refresh}>إعادة المحاولة</Button></div>}

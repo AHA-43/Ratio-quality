@@ -129,3 +129,26 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 .recent-branches div { display: flex; flex-wrap: wrap; gap: 8px; }
 .recent-branches button { border: 1px solid var(--milk-line); background: #fff; color: var(--navy); border-radius: 99px; min-height: 40px; padding: 0 14px; font: inherit; font-weight: 700; cursor: pointer; transition: transform var(--dur-fast) var(--ease-spring), background-color var(--dur-fast); }
 .recent-branches button:active { transform: scale(.94); background: var(--corn-soft); }
+
+/* ---------- Scroll-linked progress (CSS only; Chromium/Safari 26) ---------- */
+.scroll-progress { display: none; }
+@supports (animation-timeline: scroll()) {
+  .scroll-progress { display: block; position: fixed; z-index: 80; top: 0; inset-inline: 0; height: 3px; background: linear-gradient(90deg, var(--navy-3, #3a46c4), var(--corn, #f5c542)); transform-origin: right; transform: scaleX(0); animation: scroll-grow linear both; animation-timeline: scroll(root block); pointer-events: none; }
+  @keyframes scroll-grow { to { transform: scaleX(1); } }
+  @media print { .scroll-progress { display: none; } }
+}
+
+/* ---------- Pop-over menus ---------- */
+.dm-pop { transform-origin: top left; animation: pop-menu var(--dur-base) var(--ease-spring) both; }
+@keyframes pop-menu { from { opacity: 0; transform: translateY(-6px) scale(.94); } }
+
+/* ---------- Skeleton shimmer ---------- */
+.skeleton-list i { background: linear-gradient(100deg, #ece9f7 30%, #f8f6ff 50%, #ece9f7 70%) !important; background-size: 220% 100% !important; animation: shimmer 1.3s linear infinite; }
+@keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+/* ---------- KPI entrance + hover ---------- */
+.kpi, .ex-kpi { transition: transform var(--dur-base) var(--ease-spring), box-shadow var(--dur-base); }
+@media (hover: hover) { .kpi:hover, .ex-kpi:hover { transform: translateY(-3px); box-shadow: 0 14px 28px -16px #07014f55; } }
+.ex-kpi i em, .hb-score { transform-origin: right; }
+.ex-kpi i em { animation: grow-x var(--dur-deliberate) var(--ease-out) .15s both; }
+@keyframes grow-x { from { transform: scaleX(0); } }

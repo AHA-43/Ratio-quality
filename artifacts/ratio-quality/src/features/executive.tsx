@@ -98,10 +98,10 @@ export function ExecutivePage({ data }: { data: D }) {
       {err && <small className="form-error">{err}</small>}</section>
 
     <div className="ex-kpis">
-      <div className="ex-kpi"><span>تغطية الزيارات</span><b>{s.coveragePct}%</b><i><em style={{ width: `${s.coveragePct}%` }}/></i></div>
-      <div className="ex-kpi"><span>إغلاق الإجراءات</span><b>{s.actionsClosedPct ?? '—'}{s.actionsClosedPct !== null && '%'}</b><i><em style={{ width: `${s.actionsClosedPct ?? 0}%` }} className="g"/></i></div>
-      <div className="ex-kpi"><span>متوسط زمن الإغلاق</span><b>{s.avgCloseDays ?? '—'}{s.avgCloseDays !== null && <small> يوم</small>}</b></div>
-      <div className="ex-kpi"><span>إجراءات متأخرة</span><b className={s.overdue ? 'bad' : ''}>{s.overdue}</b></div>
+      <div className="ex-kpi"><span>تغطية الزيارات</span><b><CountUp to={s.coveragePct} suffix="%" duration={900}/></b><i><em style={{ width: `${s.coveragePct}%` }}/></i></div>
+      <div className="ex-kpi"><span>إغلاق الإجراءات</span><b><CountUp to={s.actionsClosedPct} suffix="%" duration={900}/></b><i><em style={{ width: `${s.actionsClosedPct ?? 0}%` }} className="g"/></i></div>
+      <div className="ex-kpi"><span>متوسط زمن الإغلاق</span><b><CountUp to={s.avgCloseDays} duration={900}/>{s.avgCloseDays !== null && <small> يوم</small>}</b></div>
+      <div className="ex-kpi"><span>إجراءات متأخرة</span><b className={s.overdue ? 'bad' : ''}><CountUp to={s.overdue} duration={700}/></b></div>
     </div>
 
     <div className="pr-two">

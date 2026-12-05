@@ -11,6 +11,7 @@ import { cloudEnabled } from '../cloud';
 import { branchPos, parseCoords, registerBranchCoords } from './geo';
 import { isOverdue } from './overdue';
 import { MediaImg } from './media';
+import { CountUp } from './brand-motion';
 import { HeadIcon } from './page-icons';
 import { themesOf } from './themes';
 
@@ -57,9 +58,9 @@ export default function BranchProfile({ data }: { data: D }) {
     </section>
 
     <div className="kpi-grid">
-      <div className="surface-card kpi"><small>آخر نتيجة</small><b>{last?.s.score ?? '—'}{last ? '%' : ''}</b>{delta != null && <span className={`trend ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? <TrendingUp size={13}/> : <TrendingDown size={13}/>} {delta >= 0 ? '+' : ''}{delta}</span>}</div>
-      <div className="surface-card kpi"><small>زيارات مكتملة</small><b>{done.length}</b>{done.at(-1) && <span className="trend">آخرها {dshort(done.at(-1)!.date)}</span>}</div>
-      <div className="surface-card kpi"><small>إجراءات مفتوحة</small><b>{open.length}</b>{open.some(isOverdue) && <span className="trend down">{open.filter(isOverdue).length} متأخر</span>}</div>
+      <div className="surface-card kpi"><small>آخر نتيجة</small><b><CountUp to={last?.s.score ?? null} suffix="%" duration={900}/></b>{delta != null && <span className={`trend ${delta >= 0 ? 'up' : 'down'}`}>{delta >= 0 ? <TrendingUp size={13}/> : <TrendingDown size={13}/>} {delta >= 0 ? '+' : ''}{delta}</span>}</div>
+      <div className="surface-card kpi"><small>زيارات مكتملة</small><b><CountUp to={done.length} duration={700}/></b>{done.at(-1) && <span className="trend">آخرها {dshort(done.at(-1)!.date)}</span>}</div>
+      <div className="surface-card kpi"><small>إجراءات مفتوحة</small><b><CountUp to={open.length} duration={700}/></b>{open.some(isOverdue) && <span className="trend down">{open.filter(isOverdue).length} متأخر</span>}</div>
       <div className="surface-card kpi"><small>مرات تحقيق الهدف</small><b>{scored.filter(r => r.s.score! >= target).length}<small>/{scored.length}</small></b></div>
     </div>
 
