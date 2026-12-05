@@ -5,7 +5,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import { useTransitionLocation } from './features/motion';
-import { UndoHost, undoToast, haptic } from './features/feedback';
+import { BackToTop, UndoHost, undoToast, haptic } from './features/feedback';
 import { Route, Switch, useLocation, useRoute, Router as WouterRouter, Link } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { Form } from '@/components/ui/form';
@@ -195,6 +195,8 @@ function AppShell({ children }: { children: ReactNode }) {
       {mobileMenu && <MoreSheet location={location} onClose={() => setMobileMenu(false)}/>}
       <AskName/>
       <UndoHost/>
+      <BackToTop/>
+      {location === '/visits' && <Link href="/inspection/new" className="fab no-print" aria-label="زيارة جديدة" data-testid="fab-new-visit"><Plus size={24}/><span>زيارة جديدة</span></Link>}
       <PullToRefresh enabled={cloudEnabled && online} onRefresh={() => syncAll()}/>
       <main className="page-wrap"><div key={location} className="route-in">{children}</div></main>
       <nav className="bottom-nav" aria-label="التنقل الرئيسي">{nav.filter(n => n.href !== '/settings').map(n => <Link href={n.href} key={n.href} data-testid={`bottom-nav-${n.href === '/' ? 'home' : n.href.slice(1)}`} className={location === n.href ? 'selected' : ''}><span className="nav-ico"><n.icon size={22}/></span><span>{n.label}</span></Link>)}<button type="button" className={`more-tab ${mobileMenu || inMore ? 'selected' : ''}`} onClick={() => setMobileMenu(true)} aria-haspopup="dialog" data-testid="bottom-nav-more"><span className="nav-ico"><MoreHorizontal size={22}/></span><span>المزيد</span></button></nav>

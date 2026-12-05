@@ -1,7 +1,7 @@
 // Undo-instead-of-confirm: an action happens (or is hidden) at once, a toast offers "تراجع" for a few seconds,
 // and only then is it committed. Closing the app inside the window simply keeps the item (the safe direction).
 import { useEffect, useState } from 'react';
-import { Undo2 } from 'lucide-react';
+import { ArrowUp, Undo2 } from 'lucide-react';
 
 type U = { id: number; text: string; undo: () => void; commit?: () => void; ms: number };
 let seq = 0; let cur: U | null = null; let timer = 0; const subs = new Set<(u: U | null) => void>();
@@ -26,4 +26,18 @@ export function UndoHost() {
     <button type="button" onClick={() => { const f = u.undo; window.clearTimeout(timer); cur = null; emit(); f(); haptic('tap'); }} data-testid="button-undo"><Undo2 size={15}/> تراجع</button>
     <i className="undo-bar"/>
   </div>;
+}
+
+/** Appears after scrolling; the ring around the arrow fills with reading progress. */
+export function BackToTop() {
+  const [p, setP] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const f = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const max = document.documentElement.scrollHeight - innerHeight; setP(window.scrollY > 500 && max > 0 ? Math.min(1, window.scrollY / max) : 0); }); };
+    window.addEventListener('scroll', f, { passive: true }); f(); return () => window.removeEventListener('scroll', f);
+  }, []);
+  const c = 2 * Math.PI * 20;
+  return <button type="button" className={`to-top no-print ${p > 0 ? 'show' : ''}`} onClick={() => { haptic('tap'); window.scrollTo({ top: 0, behavior: document.documentElement.dataset.motion === 'reduced' ? 'auto' : 'smooth' }); }} aria-label="العودة لأعلى الصفحة" tabIndex={p > 0 ? 0 : -1}>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" className="tt-track"/><circle cx="24" cy="24" r="20" className="tt-fill" strokeDasharray={c} strokeDashoffset={c * (1 - p)}/></svg><ArrowUp size={18}/>
+  </button>;
 }

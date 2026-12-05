@@ -16,7 +16,9 @@ export function useMedia(a: Ref | undefined | null): string {
 }
 export function MediaImg({ att, ...rest }: { att: Ref } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'>) {
   const src = useMedia(att);
-  return src ? <img src={src} {...rest}/> : <span className={`media-wait ${rest.className ?? ''}`} aria-busy="true"/>;
+  const [ok, setOk] = useState(false);
+  useEffect(() => setOk(false), [src]);
+  return src ? <img src={src} {...rest} className={`${rest.className ?? ''} blurup ${ok ? 'ok' : ''}`} onLoad={e => { setOk(true); rest.onLoad?.(e); }}/> : <span className={`media-wait ${rest.className ?? ''}`} aria-busy="true"/>;
 }
 export function MediaVideo({ att, className }: { att: Ref; className?: string }) {
   const src = useMedia(att);

@@ -128,16 +128,42 @@ function sheetDrag() {
   document.addEventListener('pointerup', end, { passive: true }); document.addEventListener('pointercancel', end, { passive: true });
 }
 
+/* ---------- Busy buttons ("جارٍ …" text) get a spinner ---------- */
+function markBusy(root: ParentNode) {
+  root.querySelectorAll<HTMLElement>('button.button, button.so-all, button.sync-chip').forEach(b => {
+    const busy = /^\s*جارٍ|^\s*جاري/.test(b.textContent ?? '');
+    if (busy !== b.hasAttribute('data-busy')) b.toggleAttribute('data-busy', busy);
+  });
+}
+
+/* ---------- Pointer-follow spotlight + 3D tilt (mouse only, desktop) ---------- */
+function hoverFx() {
+  if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  let raf = 0, last: PointerEvent | null = null;
+  const FX = '.surface-card, .branch-tile, .kpi, .ex-kpi';
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return; last = e; if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0; if (!last || reducedMotion()) return;
+      const el = (last.target as HTMLElement | null)?.closest<HTMLElement>(FX); if (!el) return;
+      const r = el.getBoundingClientRect(); const x = last.clientX - r.left, y = last.clientY - r.top;
+      el.style.setProperty('--mx', `${x}px`); el.style.setProperty('--my', `${y}px`);
+      if (el.matches('.branch-tile')) { el.style.setProperty('--ry', `${((x / r.width) - .5) * -7}deg`); el.style.setProperty('--rx', `${((y / r.height) - .5) * 6}deg`); }
+    });
+  }, { passive: true });
+  document.addEventListener('pointerout', e => { const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('.branch-tile'); if (el && !el.contains(e.relatedTarget as Node)) { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); } }, { passive: true });
+}
+
 /* ---------- Boot ---------- */
 export function initMotion() {
   if (typeof document === 'undefined') return;
   document.addEventListener('pointerdown', ripple, { passive: true });
-  sheetDrag();
+  sheetDrag(); hoverFx();
   let raf = 0;
   const onScroll = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; document.documentElement.toggleAttribute('data-scrolled', window.scrollY > 6); }); };
   window.addEventListener('scroll', onScroll, { passive: true });
   // Pills appear when the screens that contain them do.
   const scan = () => enhancePills(document); let q = false;
-  new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; scan(); }); }).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; scan(); markBusy(document); }); }).observe(document.body, { childList: true, subtree: true, characterData: true });
   scan();
 }
