@@ -169,3 +169,58 @@ html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-
 /* ---------- Shared element: branch card -> profile ---------- */
 ::view-transition-group(branch-card) { animation-duration: var(--dur-deliberate); animation-timing-function: var(--ease-out); z-index: 5; }
 ::view-transition-old(branch-card), ::view-transition-new(branch-card) { height: 100%; object-fit: cover; mix-blend-mode: normal; }
+
+/* =====================================================================
+   Animation everywhere: forms, messages, dialogs, icons, status, parallax
+   ===================================================================== */
+.reveal-soft.in { animation-duration: .5s; }
+.crumb { animation: crumb-in var(--dur-slow) var(--ease-out) both; }
+@keyframes crumb-in { from { opacity: 0; transform: translateX(10px); } }
+
+/* forms */
+input, select, textarea { transition: border-color var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-out), background-color var(--dur-base); }
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px #3a46c424; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--navy-3, #3a46c4); }
+.field > span { transition: color var(--dur-base), transform var(--dur-base) var(--ease-out); transform-origin: right; }
+.field:focus-within > span { color: var(--navy-3, #3a46c4); transform: scale(1.03); }
+input[type="checkbox"], input[type="radio"] { transition: transform var(--dur-fast) var(--ease-spring); }
+input[type="checkbox"]:active, input[type="radio"]:active { transform: scale(.82); }
+input[type="checkbox"]:checked, input[type="radio"]:checked { animation: pop-in var(--dur-base) var(--ease-spring); }
+
+/* messages */
+.form-error { animation: shake .45s var(--ease-out) both; }
+.form-ok { animation: msg-in var(--dur-slow) var(--ease-spring) both; }
+@keyframes shake { 15% { transform: translateX(7px); } 30% { transform: translateX(-6px); } 45% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 75% { transform: translateX(1px); } }
+@keyframes msg-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+.update-banner, .storage-banner { animation: banner-in var(--dur-slow) var(--ease-out) both; }
+@keyframes banner-in { from { opacity: 0; transform: translateY(-100%); } }
+
+/* dialogs and panels */
+[role="dialog"]:not(.install-sheet):not(.dm-pop), .mail-preview { animation: dialog-in var(--dur-slow) var(--ease-spring) both; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+
+/* icons */
+.rail-link svg, .text-link svg, .back-link svg { transition: transform var(--dur-base) var(--ease-spring); }
+.rail-link:hover svg { transform: translateX(-3px) scale(1.1); }
+.text-link:hover svg { transform: translateX(-4px); }
+.back-link:hover svg { transform: translateX(3px); }
+.icon-button:active svg, .search-btn:active svg { transform: rotate(-12deg) scale(.9); }
+.sync-chip i { animation: dot-pulse 2.6s ease-in-out infinite; }
+.sync-chip.off i, .sync-chip.busy i { animation: none; }
+@keyframes dot-pulse { 0%, 100% { box-shadow: 0 0 0 0 #2e8b5755; } 50% { box-shadow: 0 0 0 5px #2e8b5700; } }
+
+/* status + attention */
+.status-pill, .count-badge, .hb-score, .sm-score { animation: pill-in var(--dur-slow) var(--ease-spring) both; }
+@keyframes pill-in { from { opacity: 0; transform: scale(.7); } }
+.attention .red { animation: attn 2.8s ease-in-out 1s 2; }
+@keyframes attn { 0%, 100% { box-shadow: 0 0 0 0 #c43b3200; } 40% { box-shadow: 0 0 0 7px #c43b3222; } }
+
+/* lists and tables */
+.visit-row, .report-row, .pr-row, .hb-row, .bp-report, .sm-branch { transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base), background-color var(--dur-fast); }
+@media (hover: hover) { .visit-row:hover, .report-row:hover, .pr-row:hover, .hb-row:hover, .bp-report:hover, .sm-branch:hover { transform: translateX(-4px); } table tbody tr { transition: background-color var(--dur-fast); } table tbody tr:hover { background: #3a46c40a; } }
+
+/* parallax on branch cover (progressive) */
+@supports (animation-timeline: scroll()) {
+  .bp-hero2-img { animation: hero-par linear both; animation-timeline: scroll(root block); animation-range: 0 420px; }
+  @keyframes hero-par { to { transform: translateY(42px) scale(1.06); } }
+}

@@ -75,7 +75,10 @@ export function useReveal() {
     if (reduced() || !('IntersectionObserver' in window)) return;
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
     const scan = () => document.querySelectorAll('.surface-card:not(.reveal), .branch-tile:not(.reveal), .kpi:not(.reveal)').forEach((el, k) => { el.classList.add('reveal'); (el as HTMLElement).style.setProperty('--i', String(k % 8)); io.observe(el); });
-    scan(); const mo = new MutationObserver(scan); mo.observe(document.body, { childList: true, subtree: true });
+    // Everything else that appears on a screen rises in too, staggered by its position among its siblings.
+    const MORE = '.page-title, .empty-state, .ex-kpi, .cmp-score, .hb-row, .bp-hero2, .bp-kpis > *, .attention > *, .continue-card, .home-branches, .sm-chips button, .recent-branches, .settings-card, .cmp-fl, .cfg-list, .pr-card, table tbody tr';
+    const scanMore = () => document.querySelectorAll(MORE).forEach(el => { if (el.classList.contains('reveal') || el.closest('.no-reveal')) return; el.classList.add('reveal', 'reveal-soft'); const sib = el.parentElement ? Array.from(el.parentElement.children).indexOf(el) : 0; (el as HTMLElement).style.setProperty('--i', String(Math.min(sib, 9))); io.observe(el); });
+    scan(); scanMore(); const mo = new MutationObserver(() => { scan(); scanMore(); }); mo.observe(document.body, { childList: true, subtree: true });
     return () => { io.disconnect(); mo.disconnect(); };
   }, []);
 }
